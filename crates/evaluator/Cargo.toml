@@ -1,0 +1,20 @@
+[package]
+name = "evaluator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+domain.workspace = true
+reqwest.workspace = true
+tokio-tungstenite.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
+base64.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+url.workspace = true

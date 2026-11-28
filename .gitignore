@@ -1,0 +1,8 @@
+/target
+.env
+*.wav
+*.db
+*.db-wal
+*.db-shm
+*.part
+scratch/

@@ -1,0 +1,98 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/domain",
+    "crates/storage",
+    "crates/audio",
+    "crates/tts",
+    "crates/evaluator",
+    "crates/coach",
+    "crates/engine",
+    "crates/ui",
+    "crates/app",
+]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+license = "MIT"
+
+# Cargo does not inherit [patch.crates-io] from git dependencies; pin all 8 Rune patches at the exact dev rev.
+[patch.crates-io]
+winit = { git = "https://github.com/anomalyco/rune", rev = "6974465c740c1615b372724da4be48998b1a2ce0" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "6974465c740c1615b372724da4be48998b1a2ce0" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "6974465c740c1615b372724da4be48998b1a2ce0" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "6974465c740c1615b372724da4be48998b1a2ce0" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "6974465c740c1615b372724da4be48998b1a2ce0" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "6974465c740c1615b372724da4be48998b1a2ce0" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "6974465c740c1615b372724da4be48998b1a2ce0" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "6974465c740c1615b372724da4be48998b1a2ce0" }
+
+[workspace.dependencies]
+# Internal workspace crates
+domain = { path = "crates/domain" }
+storage = { path = "crates/storage" }
+audio = { path = "crates/audio", default-features = false }
+tts = { path = "crates/tts" }
+evaluator = { path = "crates/evaluator" }
+coach = { path = "crates/coach" }
+engine = { path = "crates/engine" }
+ui = { path = "crates/ui" }
+
+# Rune UI stack (pinned dev rev)
+rune = { git = "https://github.com/anomalyco/rune", rev = "6974465c740c1615b372724da4be48998b1a2ce0" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "6974465c740c1615b372724da4be48998b1a2ce0", default-features = false }
+rune-fx = { git = "https://github.com/anomalyco/rune", rev = "6974465c740c1615b372724da4be48998b1a2ce0" }
+rune-motion = { git = "https://github.com/anomalyco/rune", rev = "6974465c740c1615b372724da4be48998b1a2ce0" }
+wgpu = { version = "~30.0.1", default-features = false, features = ["std", "parking_lot", "wgsl", "dx12"] }
+bytemuck = { version = "1.25", features = ["derive"] }
+
+# Core / async / serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+uuid = { version = "1", features = ["v4", "v7", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+tokio = { version = "1", features = ["full"] }
+async-trait = "0.1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Storage & config
+rusqlite = { version = "0.32", features = ["bundled"] }
+toml = "0.8"
+dotenvy = "0.15"
+directories = "5"
+
+# Audio & DSP
+cpal = "0.15"
+rodio = { version = "0.20", default-features = false }
+rtrb = "0.3"
+rubato = "0.16"
+hound = "3.5"
+
+# Local TTS & hashing
+ort = { version = "2.0.0-rc.10", features = ["download-binaries", "copy-dylibs"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+blake3 = "1"
+sha2 = "0.10"
+
+# Cloud HTTP / WebSocket (pure-Rust TLS)
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
+tokio-tungstenite = { version = "0.24", features = ["rustls-tls-native-roots"] }
+futures-util = "0.3"
+base64 = "0.22"
+url = "2"
+
+# File dialog
+rfd = "0.15"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+codegen-units = 16
+incremental = true

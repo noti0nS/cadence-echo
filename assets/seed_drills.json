@@ -1,0 +1,132 @@
+{
+  "scripted": [
+    {
+      "id": "seed-scripted-01",
+      "category": "system_design",
+      "title": "Idempotent Consumers",
+      "target_text": "We need idempotent consumers to prevent duplicate writes during network retries.",
+      "target_phonemes": ["aɪ", "t", "ɹ", "ɪ", "θ"],
+      "pt_br_tags": ["PT_STRESS_SHIFT", "PT_R_H_CONFUSION", "PT_EPENTHESIS"]
+    },
+    {
+      "id": "seed-scripted-02",
+      "category": "system_design",
+      "title": "Throughput Thresholds",
+      "target_text": "The throughput threshold dropped within three threads after the auth migration.",
+      "target_phonemes": ["θ", "ð", "ɹ", "t"],
+      "pt_br_tags": ["PT_TH_STOP", "PT_R_H_CONFUSION"]
+    },
+    {
+      "id": "seed-scripted-03",
+      "category": "tech_jargon",
+      "title": "Stack & Socket Endpoints",
+      "target_text": "Check the socket endpoint and debug script before you commit the stack patch.",
+      "target_phonemes": ["k", "t", "p", "ɪ"],
+      "pt_br_tags": ["PT_EPENTHESIS", "PT_VOWEL_TENSE_LAX"]
+    },
+    {
+      "id": "seed-scripted-04",
+      "category": "minimal_pair",
+      "title": "Bit vs Beat / Pool vs Pull",
+      "target_text": "Wait until the build finishes before you pull the heap snapshot from the pool.",
+      "target_phonemes": ["ɪ", "iː", "ʊ", "uː", "ɫ"],
+      "pt_br_tags": ["PT_VOWEL_TENSE_LAX", "PT_DARK_L"]
+    },
+    {
+      "id": "seed-scripted-05",
+      "category": "tech_jargon",
+      "title": "Route & Hash Header",
+      "target_text": "Every retry route hashes the request header before hitting the read replica.",
+      "target_phonemes": ["ɹ", "h", "æ", "ɛ"],
+      "pt_br_tags": ["PT_R_H_CONFUSION", "PT_VOWEL_TENSE_LAX"]
+    },
+    {
+      "id": "seed-scripted-06",
+      "category": "system_design",
+      "title": "Scale & Failover Protocol",
+      "target_text": "The kernel protocol handles null pool failover when traffic scales globally.",
+      "target_phonemes": ["ɫ", "uː", "ʊ", "k"],
+      "pt_br_tags": ["PT_DARK_L", "PT_VOWEL_TENSE_LAX"]
+    },
+    {
+      "id": "seed-scripted-07",
+      "category": "system_design",
+      "title": "Stream & Schema Tokens",
+      "target_text": "Our streaming system validates each schema token before sharding the ping log.",
+      "target_phonemes": ["m", "n", "ŋ", "iː"],
+      "pt_br_tags": ["PT_FINAL_NASAL", "PT_VOWEL_TENSE_LAX"]
+    },
+    {
+      "id": "seed-scripted-08",
+      "category": "behavioral",
+      "title": "Past-Tense Release Verbs",
+      "target_text": "We deployed the cached build, mocked the parsed payload, and scaled the cluster.",
+      "target_phonemes": ["d", "t", "k", "s"],
+      "pt_br_tags": ["PT_ED_SUFFIX", "PT_EPENTHESIS"]
+    },
+    {
+      "id": "seed-scripted-09",
+      "category": "system_design",
+      "title": "Architecture & Telemetry",
+      "target_text": "This database component emits structured telemetry across the distributed architecture.",
+      "target_phonemes": ["ɑ", "ə", "t", "ɹ"],
+      "pt_br_tags": ["PT_STRESS_SHIFT", "PT_R_H_CONFUSION"]
+    },
+    {
+      "id": "seed-scripted-10",
+      "category": "tech_jargon",
+      "title": "Cache Latency & Lambda",
+      "target_text": "Cold lambda starts spike tail latency whenever the edge cache misses under load.",
+      "target_phonemes": ["æ", "eɪ", "ʃ", "s"],
+      "pt_br_tags": ["PT_VOWEL_TENSE_LAX", "PT_EPENTHESIS"]
+    },
+    {
+      "id": "seed-scripted-11",
+      "category": "minimal_pair",
+      "title": "Read / Red / Lead / Led",
+      "target_text": "Both pods read the config file and ship the live metric bit by bit.",
+      "target_phonemes": ["ɪ", "iː", "ɹ", "p"],
+      "pt_br_tags": ["PT_VOWEL_TENSE_LAX", "PT_R_H_CONFUSION"]
+    },
+    {
+      "id": "seed-scripted-12",
+      "category": "behavioral",
+      "title": "Incident Postmortem",
+      "target_text": "Rather than rolling back immediately, we isolated the noisy tenant and drained the queue.",
+      "target_phonemes": ["ð", "θ", "ɹ", "uː"],
+      "pt_br_tags": ["PT_TH_STOP", "PT_R_H_CONFUSION", "PT_ED_SUFFIX"]
+    }
+  ],
+  "interview": [
+    {
+      "id": "seed-interview-01",
+      "category": "system_design",
+      "title": "Idempotent Payment Webhook",
+      "target_text": "Walk me through how you would make a payment webhook consumer idempotent under duplicate deliveries."
+    },
+    {
+      "id": "seed-interview-02",
+      "category": "tradeoffs",
+      "title": "Cache Invalidation Tradeoffs",
+      "target_text": "When would you choose write-through caching over cache-aside, and what breaks first at scale?"
+    },
+    {
+      "id": "seed-interview-03",
+      "category": "postmortem",
+      "title": "Cascading Retry Storm",
+      "target_text": "Tell me about an outage you investigated where retries or timeouts made the failure worse."
+    },
+    {
+      "id": "seed-interview-04",
+      "category": "behavioral",
+      "title": "Disagreement on Architecture",
+      "target_text": "Describe a time you pushed back on a technical decision and how you resolved it with the team."
+    },
+    {
+      "id": "seed-interview-05",
+      "category": "system_design",
+      "title": "Multi-Region Rate Limiter",
+      "target_text": "How would you design a distributed rate limiter across two regions without adding high tail latency?"
+    }
+  ]
+}
