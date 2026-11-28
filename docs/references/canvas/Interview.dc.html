@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cadence Echo — AI Interview</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;family=Noto+Sans:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0B0C}
+a{color:#EDEDEF}a:hover{color:#FFFFFF}
+button{font:inherit;color:inherit}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; position: relative; overflow: hidden; background: radial-gradient(ellipse 60% 55% at 50% 34%, #19191B 0%, #0B0B0C 72%); color: #EDEDEF; font-family: Inter, sans-serif">
+
+  <div style="position: absolute; left: 0; right: 0; top: 0; height: 64px; display: flex; align-items: center; justify-content: space-between; padding: 0 32px">
+    <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.12em; color: #828288">CADENCE ECHO</span>
+    <nav aria-label="Mode" style="display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06)">
+      <a href="Main.dc.html" style="height: 30px; display: flex; align-items: center; padding: 0 16px; border-radius: 999px; font-size: 13px; color: #828288; text-decoration: none">Practice</a>
+      <span aria-current="page" style="height: 30px; display: flex; align-items: center; padding: 0 16px; border-radius: 999px; background: rgba(255,255,255,0.10); font-size: 13px; font-weight: 500">Interview</span>
+    </nav>
+    <div style="display: flex; align-items: center; gap: 14px">
+      <div role="radiogroup" aria-label="Interview style" style="display: flex; gap: 2px; padding: 3px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.08)">
+        <button type="button" role="radio" aria-checked="{{callOn}}" onClick="{{toCall}}" style="{{callSt}}">Call</button>
+        <button type="button" role="radio" aria-checked="{{focusOn}}" onClick="{{toFocus}}" style="{{focusSt}}">Focus</button>
+      </div>
+      <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #A1A1A6; padding: 3px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.10)">Ctrl K</span>
+    </div>
+  </div>
+
+  <div style="position: absolute; left: 50%; top: 66px; transform: translateX(-50%); width: 420px; height: 420px; display: flex; align-items: center; justify-content: center">
+    <dc-import name="Orb" phase="{{orbPhase}}" size="{{ 380 }}" framed="{{ false }}" hint-size="380px,380px"></dc-import>
+  </div>
+
+  <div style="position: absolute; left: 50%; top: 500px; transform: translateX(-50%); width: 1000px; display: flex; flex-direction: column; align-items: center; gap: 20px; text-align: center">
+
+    <sc-if value="{{show.question}}" hint-placeholder-val="{{ true }}">
+      <sc-if value="{{isCall}}" hint-placeholder-val="{{ true }}">
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; color: #828288">{{qLabel}}</span>
+      </sc-if>
+      <p style="margin: 0; max-width: 940px; min-height: 84px; font-size: 30px; font-weight: 300; line-height: 1.4; letter-spacing: -0.01em">{{qText}}</p>
+      <button type="button" onClick="{{answer}}" style="height: 40px; padding: 0 18px; border-radius: 999px; border: none; background: #EDEDEF; color: #0B0B0C; font-size: 14px; font-weight: 500; cursor: pointer">Answer <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; opacity: 0.55; margin-left: 6px">R</span></button>
+    </sc-if>
+
+    <sc-if value="{{show.answering}}" hint-placeholder-val="{{ false }}">
+      <span style="font-size: 17px; color: #8E8E93; max-width: 820px; line-height: 1.5">{{qShort}}</span>
+      <div style="display: flex; align-items: center; gap: 12px">
+        <span style="width: 8px; height: 8px; border-radius: 4px; background: #3FB950; box-shadow: 0 0 12px 2px rgba(63,185,80,0.6)"></span>
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 44px; font-weight: 400; font-variant-numeric: tabular-nums; letter-spacing: -0.02em">{{clock}}</span>
+      </div>
+      <sc-if value="{{isCall}}" hint-placeholder-val="{{ true }}">
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #828288">target 60–120 s · pace {{wpm}} wpm</span>
+      </sc-if>
+      <button type="button" onClick="{{done}}" style="height: 40px; padding: 0 18px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.14); background: transparent; font-size: 14px; cursor: pointer">Done <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #828288; margin-left: 6px">R</span></button>
+    </sc-if>
+
+    <sc-if value="{{show.thinking}}" hint-placeholder-val="{{ false }}">
+      <span style="font-size: 16px; color: #828288">{{thinkText}}</span>
+    </sc-if>
+
+    <sc-if value="{{show.debrief}}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; align-items: baseline; gap: 10px">
+        <span style="font-size: 22px; font-weight: 500">Debrief</span>
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #828288">2 QUESTIONS · 3:41 SPOKEN · 4 MIN QUOTA</span>
+      </div>
+      <div style="display: grid; grid-template-columns: 90px 1fr; row-gap: 10px; column-gap: 20px; text-align: left; width: 760px; font-size: 16px; line-height: 1.5">
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; color: #828288; padding-top: 4px">CLARITY</span>
+        <span style="color: #D4D4D8">Strong structure. You named the idempotency key in the first 20 seconds.</span>
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; color: #828288; padding-top: 4px">PACE</span>
+        <span style="color: #D4D4D8">168 wpm on the follow-up. Slow to about 140 when you state the decision.</span>
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; color: #828288; padding-top: 4px">SOUND</span>
+        <span style="color: #D4D4D8"><span style="color: #FFFFFF">throughput</span> came out as “troo-put” three times: <span style="font-family: 'Noto Sans', sans-serif">/θ/</span> → <span style="font-family: 'Noto Sans', sans-serif">/t/</span>.</span>
+      </div>
+      <div style="width: 760px; box-sizing: border-box; padding: 16px 18px; border-radius: 16px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); text-align: left; display: flex; flex-direction: column; gap: 8px">
+        <span style="font-size: 14px; color: #8E8E93; text-decoration: line-through; text-decoration-color: rgba(255,255,255,0.3)">“we check if it was already done before”</span>
+        <span style="font-size: 17px">“We dedupe on the idempotency key before any side effect runs.”</span>
+      </div>
+      <div style="display: flex; gap: 10px">
+        <a href="Main.dc.html" style="height: 40px; display: flex; align-items: center; padding: 0 18px; border-radius: 999px; background: #EDEDEF; color: #0B0B0C; font-size: 14px; font-weight: 500; text-decoration: none">Practice that sentence <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; opacity: 0.55; margin-left: 6px">Enter</span></a>
+        <button type="button" onClick="{{restart}}" style="height: 40px; padding: 0 18px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.14); background: transparent; font-size: 14px; cursor: pointer">New interview <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #828288; margin-left: 6px">N</span></button>
+      </div>
+    </sc-if>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+var Q = [
+  'Walk me through how you would make a payment webhook consumer idempotent.',
+  'You mentioned a dedupe table. What happens if the side effect succeeds but the write to that table fails?'
+];
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { phase: 'asking', q: 0, chars: Q[0].length, tenths: 0, view: 'call' };
+    this.timers = [];
+  }
+  componentWillUnmount() { this.clear(); }
+  clear() { this.timers.forEach(function (id) { clearTimeout(id); clearInterval(id); }); this.timers = []; }
+  ask(q) {
+    var self = this; this.clear();
+    this.setState({ phase: 'asking', q: q, chars: 0 });
+    var iv = setInterval(function () {
+      var n = self.state.chars + 2;
+      if (n >= Q[q].length) { n = Q[q].length; clearInterval(iv); }
+      self.setState({ chars: n });
+    }, 45);
+    this.timers.push(iv);
+  }
+  answer() {
+    var self = this; this.clear();
+    this.setState({ phase: 'answering', tenths: 0, chars: Q[this.state.q].length });
+    this.timers.push(setInterval(function () { self.setState({ tenths: self.state.tenths + 1 }); }, 100));
+  }
+  done() {
+    var self = this, q = this.state.q; this.clear();
+    this.setState({ phase: 'thinking' });
+    this.timers.push(setTimeout(function () { if (q === 0) self.ask(1); else self.setState({ phase: 'debrief' }); }, 1800));
+  }
+  renderVals() {
+    var self = this, st = this.state, ph = st.phase, call = st.view === 'call';
+    var s = Math.floor(st.tenths / 10), mm = Math.floor(s / 60), ss = s % 60;
+    var orb = { asking: 'listening', answering: 'speaking', thinking: 'thinking', debrief: 'result' }[ph];
+    if (ph === 'asking' && st.chars >= Q[st.q].length) orb = 'idle';
+    function seg(on) { return 'height:26px;padding:0 12px;border-radius:999px;border:none;cursor:pointer;font-size:12px;background:' + (on ? 'rgba(255,255,255,0.10)' : 'transparent') + ';color:' + (on ? '#EDEDEF' : '#828288'); }
+    return {
+      orbPhase: orb,
+      isCall: call,
+      callOn: call ? 'true' : 'false', focusOn: call ? 'false' : 'true',
+      callSt: seg(call), focusSt: seg(!call),
+      toCall: function () { self.setState({ view: 'call' }); },
+      toFocus: function () { self.setState({ view: 'focus', chars: Q[self.state.q].length }); },
+      qLabel: 'INTERVIEWER · STAFF ENGINEER, PAYMENTS · QUESTION ' + (st.q + 1) + (st.q ? ' · FOLLOW-UP' : ''),
+      qText: call ? Q[st.q].slice(0, st.chars) : Q[st.q],
+      qShort: call ? '' : Q[st.q],
+      clock: (mm < 10 ? '0' : '') + mm + ':' + (ss < 10 ? '0' : '') + ss,
+      wpm: st.tenths < 30 ? '—' : String(128 + (s * 7) % 24),
+      thinkText: st.q === 0 ? 'The interviewer is thinking of a follow-up…' : 'Preparing your debrief…',
+      show: { question: ph === 'asking', answering: ph === 'answering', thinking: ph === 'thinking', debrief: ph === 'debrief' },
+      answer: function () { self.answer(); },
+      done: function () { self.done(); },
+      restart: function () { self.ask(0); }
+    };
+  }
+}
+</script>
+</body>
+</html>

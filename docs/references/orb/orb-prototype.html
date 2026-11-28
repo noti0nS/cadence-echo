@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cadence Echo — Orb reference prototype</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: radial-gradient(ellipse 60% 55% at 50% 40%, #19191B 0%, #0B0B0C 72%); color: #EDEDEF; font: 14px Inter, system-ui, sans-serif; }
+  .stage { position: relative; width: 440px; height: 440px; }
+  .halo { position: absolute; inset: 11px; border-radius: 50%; background: radial-gradient(circle at 38% 34%, rgba(255,255,255,0.07), rgba(255,255,255,0) 62%); }
+  .shadow { position: absolute; left: 50%; top: calc(50% + 189px); width: 273px; height: 31px; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(ellipse at center, rgba(0,0,0,0.75), rgba(0,0,0,0) 70%); }
+  canvas { position: absolute; inset: 0; width: 440px; height: 440px; }
+  .controls { display: flex; gap: 6px; justify-content: center; margin-top: 28px; flex-wrap: wrap; }
+  button { height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.14); background: transparent; color: #A1A1A6; font: inherit; cursor: pointer; }
+  button[aria-pressed="true"] { background: #EDEDEF; color: #0B0B0C; border-color: #EDEDEF; }
+  label { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 14px; color: #828288; font: 12px ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="halo" aria-hidden="true"></div>
+    <div class="shadow" aria-hidden="true"></div>
+    <canvas id="orb" role="img" aria-label="Orb"></canvas>
+  </div>
+  <div class="controls" role="group" aria-label="Orb state">
+    <button data-s="idle">idle</button>
+    <button data-s="listening">listening (orb speaks)</button>
+    <button data-s="speaking">speaking (user)</button>
+    <button data-s="thinking">thinking</button>
+    <button data-s="result">result</button>
+    <button data-s="provisioning">provisioning</button>
+  </div>
+  <label><input id="prog" type="range" min="0" max="1" step="0.01" value="0.45"> provisioning progress</label>
+</main>
+<script>
+/*
+ * Reference implementation of the Cadence Echo Orb (design.md §4).
+ * Port this algorithm to WGSL (see orb_tone.reference.wgsl). In the real app:
+ *   - `env` = playback envelope Live<f32> (PlaybackCursor), `rms` = mic RMS Live<f32> (MicLevelMeter)
+ *   - here both are synthesised so the prototype animates on its own.
+ */
+const ENERGY = { idle: 0.10, listening: 0.95, speaking: 0.80, thinking: 0.40, result: 0.14, provisioning: 0.10 };
+const norm = v => { const m = Math.hypot(...v); return v.map(x => x / m); };
+const LIGHT = norm([-0.48, -0.58, 0.66]);
+const HALF = norm([LIGHT[0], LIGHT[1], LIGHT[2] + 1]);
+const SIGNAL = [63, 185, 80];             // signal.live #3FB950 — only while the mic is open
+
+const cv = document.getElementById('orb'), g = cv.getContext('2d');
+const S = 440, dpr = window.devicePixelRatio || 1;
+cv.width = S * dpr; cv.height = S * dpr; g.scale(dpr, dpr);
+let state = 'listening', energy = 0.1, env = 0, progress = 0.45;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+
+document.querySelectorAll('button[data-s]').forEach(b => b.onclick = () => { state = b.dataset.s; sync(); });
+document.getElementById('prog').oninput = e => progress = +e.target.value;
+function sync() { document.querySelectorAll('button[data-s]').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === state)); }
+sync();
+
+function frame(ts) {
+  let t = ts / 1000; if (reduce.matches) t = 1.2;
+  energy += (ENERGY[state] - energy) * 0.05;                       // ≈0.35 s critically-damped ease
+  let e = 0;                                                       // synthetic audio (replace with Live<f32>)
+  if (state === 'listening') e = 0.55 + 0.45 * Math.sin(t * 8.3) * Math.sin(t * 2.1 + 1) + 0.15 * Math.sin(t * 19);
+  if (state === 'speaking')  e = 0.5 + 0.5 * Math.abs(Math.sin(t * 6.1)) * Math.sin(t * 1.7 + 2) + 0.2 * Math.sin(t * 23);
+  env += (Math.max(0, Math.min(1, e)) - env) * 0.22;               // 1-pole follower, never a spring
+
+  g.clearRect(0, 0, S, S);
+  const breathe = 1 + 0.012 * Math.sin(t * 1.4) + 0.025 * env * energy;
+  const R = S * 0.40 * breathe, cx = S / 2, cy = S / 2, pitch = Math.max(4.2, S / 70);
+  const rot = t * 0.22, cr = Math.cos(rot), sr = Math.sin(rot), scan = Math.sin(t * 1.7);
+
+  for (let y = -R; y <= R; y += pitch) {
+    const rowOffset = Math.round((y + R) / pitch) % 2 ? pitch / 2 : 0;   // hex-offset grid
+    for (let x = -R - rowOffset; x <= R; x += pitch) {
+      const nx = x / R, ny = y / R, rr = nx * nx + ny * ny;
+      if (rr > 1) continue;
+      const nz = Math.sqrt(1 - rr);
+      const lam = Math.max(0, nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]);
+      const spec = Math.pow(Math.max(0, nx * HALF[0] + ny * HALF[1] + nz * HALF[2]), 28);
+      const rx = nx * cr + nz * sr, rz = -nx * sr + nz * cr;               // rotate normal around Y
+      const lat = Math.asin(ny), lon = Math.atan2(rx, rz);
+      const pat = 0.5 + 0.5 * Math.sin(lon * 7 + Math.sin(lat * 3 + t * 0.4) * 1.5) * Math.cos(lat * 4 - t * 0.3);
+      const d = Math.sqrt(rr);
+      const ripple = Math.max(0, Math.sin(d * 13 - t * 7.5)) * (1 - d * 0.5);
+
+      let tone = 0.06 + 0.42 * lam + 0.5 * spec + 0.10 * pat;
+      tone += ripple * env * energy * 0.75;                                  // orb speaks
+      if (state === 'speaking') tone += 0.35 * env * Math.max(0, ny) * energy; // user voice lights from below
+      if (state === 'thinking') tone += 0.45 * Math.exp(-Math.pow((ny - scan) * 6, 2)); // scan band
+      if (state === 'provisioning' && (ny + 1) / 2 < 1 - progress) tone *= 0.12; // assemble from the bottom
+      tone *= 0.30 + 0.70 * Math.pow(nz, 0.55);                              // rim falloff
+      tone = Math.min(1, tone);
+
+      const rad = pitch * 0.48 * Math.pow(tone, 0.75);
+      if (rad < 0.35) continue;
+      const c = Math.round(150 + 105 * tone);
+      g.fillStyle = `rgba(${c},${c},${c},${(0.25 + 0.75 * tone).toFixed(3)})`;
+      g.beginPath(); g.arc(cx + x, cy + y, rad, 0, Math.PI * 2); g.fill();
+    }
+  }
+  if (state === 'speaking') {                                                // the only hue in the app
+    g.strokeStyle = `rgba(${SIGNAL},${(0.25 + 0.6 * env).toFixed(3)})`;
+    g.lineWidth = 1.5;
+    g.beginPath(); g.arc(cx, cy, R + 14 + 6 * env, 0, Math.PI * 2); g.stroke();
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Command palette</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;family=Noto+Sans:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0B0C}
+a{color:#EDEDEF}a:hover{color:#FFFFFF}
+button{font:inherit;color:inherit}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; position: relative; overflow: hidden; background: radial-gradient(ellipse 60% 55% at 50% 34%, #19191B 0%, #0B0B0C 72%); color: #EDEDEF; font-family: Inter, sans-serif">
+
+  <div style="position: absolute; left: 50%; top: 66px; transform: translateX(-50%); width: 420px; height: 420px; display: flex; align-items: center; justify-content: center; opacity: 0.45">
+    <dc-import name="Orb" phase="idle" size="{{ 400 }}" framed="{{ false }}" hint-size="400px,400px"></dc-import>
+  </div>
+  <div style="position: absolute; left: 50%; top: 512px; transform: translateX(-50%); font-size: 32px; font-weight: 300; color: #3A3A3E; white-space: nowrap">We need idempotent consumers to prevent duplicate writes during network retries.</div>
+  <div style="position: absolute; inset: 0; background: rgba(6,6,7,0.45)"></div>
+
+  <div role="dialog" aria-label="Command palette" style="position: absolute; left: 50%; top: 150px; transform: translateX(-50%); width: 640px; border-radius: 20px; background: rgba(24,24,27,0.72); backdrop-filter: blur(28px); border: 1px solid rgba(255,255,255,0.09); box-shadow: 0 40px 100px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.06); overflow: hidden">
+    <div style="display: flex; align-items: center; gap: 12px; padding: 18px 20px; border-bottom: 1px solid rgba(255,255,255,0.07)">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><circle cx="7" cy="7" r="5" fill="none" stroke="#828288" stroke-width="1.5"/><path d="M11 11l3.5 3.5" stroke="#828288" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <label for="cmd" style="position: absolute; left: -9999px">Command</label>
+      <input id="cmd" value="dri" style="flex: 1; border: none; outline: none; background: transparent; color: #EDEDEF; font: 400 17px Inter, sans-serif">
+      <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #828288">Esc</span>
+    </div>
+    <div style="padding: 8px; display: flex; flex-direction: column; gap: 2px">
+      <span style="font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.12em; color: #828288; padding: 10px 12px 6px">PRACTICE</span>
+      <sc-for list="{{rows}}" as="r" hint-placeholder-count="5">
+        <button type="button" style="{{r.st}}">
+          <span style="flex: 1; text-align: left">{{r.label}}</span>
+          <span style="font-size: 13px; color: #828288">{{r.meta}}</span>
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #A1A1A6; min-width: 44px; text-align: right">{{r.key}}</span>
+        </button>
+      </sc-for>
+      <span style="font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.12em; color: #828288; padding: 14px 12px 6px">GO TO</span>
+      <sc-for list="{{rows2}}" as="r" hint-placeholder-count="4">
+        <button type="button" style="{{r.st}}">
+          <span style="flex: 1; text-align: left">{{r.label}}</span>
+          <span style="font-size: 13px; color: #828288">{{r.meta}}</span>
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #A1A1A6; min-width: 44px; text-align: right">{{r.key}}</span>
+        </button>
+      </sc-for>
+    </div>
+    <div style="display: flex; justify-content: space-between; padding: 12px 20px; border-top: 1px solid rgba(255,255,255,0.07); font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #828288">
+      <span>Azure 112 / 300 min this month</span>
+      <span>↑↓ move · Enter run</span>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+function row(label, meta, key, on) {
+  return { label: label, meta: meta, key: key, st: 'display:flex;align-items:center;gap:16px;height:44px;padding:0 12px;border:none;border-radius:12px;cursor:pointer;font-size:15px;color:#EDEDEF;background:' + (on ? 'rgba(255,255,255,0.08)' : 'transparent') };
+}
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      rows: [
+        row('Drill my weakest sound', '/ɹ/ · 64 avg', '', true),
+        row('Generate 5 new drills', 'from your last 14 days', '', false),
+        row('Next drill', '4 of 12 queued', 'N', false),
+        row('Minimal pairs: right · height', '', '', false),
+        row('Voice', 'af_heart', '', false)
+      ],
+      rows2: [
+        row('Progress', 'sounds, trends, quota', 'G P', false),
+        row('Interview', 'AI interviewer', 'G I', false),
+        row('Settings', 'keys, devices, voice', 'Ctrl ,', false)
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

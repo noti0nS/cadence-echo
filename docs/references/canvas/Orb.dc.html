@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orb</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#0B0B0C}
+a{color:#E5E5E5}a:hover{color:#FFFFFF}
+</style>
+</helmet>
+<div style="{{rootStyle}}">
+  <div aria-hidden="true" style="{{halo}}"></div>
+  <div aria-hidden="true" style="{{shadow}}"></div>
+  <canvas ref="{{setCanvas}}" role="img" aria-label="{{label}}" style="{{canvasStyle}}"></canvas>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"phase":{"editor":"enum","options":["idle","listening","speaking","thinking","result"],"default":"listening"},"size":{"editor":"int","min":120,"max":720,"default":440},"framed":{"editor":"boolean","default":true},"$preview":{"width":560,"height":560}}'>
+var LIGHT = (function () { var v = [-0.48, -0.58, 0.66], m = Math.hypot(v[0], v[1], v[2]); return [v[0] / m, v[1] / m, v[2] / m]; })();
+var HALF = (function () { var v = [LIGHT[0], LIGHT[1], LIGHT[2] + 1], m = Math.hypot(v[0], v[1], v[2]); return [v[0] / m, v[1] / m, v[2] / m]; })();
+var ENERGY = { idle: 0.10, listening: 0.95, speaking: 0.8, thinking: 0.4, result: 0.14 };
+var LABELS = { idle: 'Orb, waiting', listening: 'Orb, speaking the reference', speaking: 'Orb, listening to you', thinking: 'Orb, scoring', result: 'Orb, at rest' };
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    var self = this;
+    this.e = 0.1; this.env = 0; this.cv = null;
+    this.setCanvas = function (el) { self.cv = el; };
+    this.loop = function (ts) { self.draw(ts); self.raf = requestAnimationFrame(self.loop); };
+  }
+  componentDidMount() { this.raf = requestAnimationFrame(this.loop); }
+  componentWillUnmount() { cancelAnimationFrame(this.raf); }
+  draw(ts) {
+    var cv = this.cv; if (!cv) return;
+    var S = this.props.size || 440, dpr = window.devicePixelRatio || 1;
+    if (cv.width !== Math.round(S * dpr)) { cv.width = Math.round(S * dpr); cv.height = Math.round(S * dpr); }
+    var g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, S, S);
+    var t = ts / 1000, ph = this.props.phase || 'idle';
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) t = 1.2;
+    var target = ENERGY[ph] == null ? 0.1 : ENERGY[ph];
+    this.e += (target - this.e) * 0.05;
+    var env = 0;
+    if (ph === 'listening') env = 0.55 + 0.45 * Math.sin(t * 8.3) * Math.sin(t * 2.1 + 1) + 0.15 * Math.sin(t * 19);
+    if (ph === 'speaking') env = 0.5 + 0.5 * Math.abs(Math.sin(t * 6.1)) * Math.sin(t * 1.7 + 2) + 0.2 * Math.sin(t * 23);
+    env = Math.max(0, Math.min(1, env));
+    this.env += (env - this.env) * 0.22;
+    var breathe = 1 + 0.012 * Math.sin(t * 1.4) + 0.025 * this.env * this.e;
+    var R = S * 0.40 * breathe, cx = S / 2, cy = S / 2, pitch = Math.max(4.2, S / 70);
+    var rot = t * 0.22, cr = Math.cos(rot), sr = Math.sin(rot);
+    var scan = Math.sin(t * 1.7);
+    for (var y = -R; y <= R; y += pitch) {
+      var row = Math.round((y + R) / pitch) % 2 ? pitch / 2 : 0;
+      for (var x = -R - row; x <= R; x += pitch) {
+        var nx = x / R, ny = y / R, rr = nx * nx + ny * ny;
+        if (rr > 1) continue;
+        var nz = Math.sqrt(1 - rr);
+        var lam = Math.max(0, nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]);
+        var spec = Math.pow(Math.max(0, nx * HALF[0] + ny * HALF[1] + nz * HALF[2]), 28);
+        var rx = nx * cr + nz * sr, rz = -nx * sr + nz * cr;
+        var lat = Math.asin(ny), lon = Math.atan2(rx, rz);
+        var pat = 0.5 + 0.5 * Math.sin(lon * 7 + Math.sin(lat * 3 + t * 0.4) * 1.5) * Math.cos(lat * 4 - t * 0.3);
+        var d = Math.sqrt(rr);
+        var ripple = Math.max(0, Math.sin(d * 13 - t * 7.5)) * (1 - d * 0.5);
+        var tone = 0.06 + 0.42 * lam + 0.5 * spec + 0.10 * pat;
+        tone += ripple * this.env * this.e * 0.75;
+        if (ph === 'speaking') tone += 0.35 * this.env * Math.max(0, ny) * this.e;
+        if (ph === 'thinking') tone += 0.45 * Math.exp(-Math.pow((ny - scan) * 6, 2));
+        tone *= 0.30 + 0.70 * Math.pow(nz, 0.55);
+        if (tone > 1) tone = 1;
+        var rad = pitch * 0.48 * Math.pow(tone, 0.75);
+        if (rad < 0.35) continue;
+        var c = Math.round(150 + 105 * tone);
+        g.fillStyle = 'rgba(' + c + ',' + c + ',' + c + ',' + (0.25 + 0.75 * tone).toFixed(3) + ')';
+        g.beginPath(); g.arc(cx + x, cy + y, rad, 0, 6.2832); g.fill();
+      }
+    }
+    if (ph === 'speaking') {
+      g.strokeStyle = 'rgba(63,185,80,' + (0.25 + 0.6 * this.env).toFixed(3) + ')';
+      g.lineWidth = 1.5;
+      g.beginPath(); g.arc(cx, cy, R + 14 + 6 * this.env, 0, 6.2832); g.stroke();
+    }
+  }
+  renderVals() {
+    var S = this.props.size || 440, framed = this.props.framed !== false;
+    var box = framed ? 560 : S;
+    return {
+      setCanvas: this.setCanvas,
+      label: LABELS[this.props.phase || 'idle'] || 'Orb',
+      rootStyle: 'position:relative;width:' + box + 'px;height:' + box + 'px;' + (framed ? 'background:radial-gradient(circle at 50% 45%, #18181A 0%, #0B0B0C 70%);' : ''),
+      halo: 'position:absolute;left:50%;top:50%;width:' + (S * 0.95) + 'px;height:' + (S * 0.95) + 'px;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle at 38% 34%, rgba(255,255,255,0.07), rgba(255,255,255,0) 62%)',
+      shadow: 'position:absolute;left:50%;top:calc(50% + ' + (S * 0.43) + 'px);width:' + (S * 0.62) + 'px;height:' + (S * 0.07) + 'px;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(ellipse at center, rgba(0,0,0,0.75), rgba(0,0,0,0) 70%)',
+      canvasStyle: 'position:absolute;left:50%;top:50%;width:' + S + 'px;height:' + S + 'px;transform:translate(-50%,-50%)'
+    };
+  }
+}
+</script>
+</body>
+</html>

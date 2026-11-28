@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cadence Echo — Practice</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;family=Noto+Sans:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0B0C}
+a{color:#EDEDEF}a:hover{color:#FFFFFF}
+button{font:inherit;color:inherit}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; position: relative; overflow: hidden; background: radial-gradient(ellipse 60% 55% at 50% 34%, #19191B 0%, #0B0B0C 72%); color: #EDEDEF; font-family: Inter, sans-serif">
+
+  <div style="position: absolute; left: 0; right: 0; top: 0; height: 64px; display: flex; align-items: center; justify-content: space-between; padding: 0 32px">
+    <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.12em; color: #828288">CADENCE ECHO</span>
+    <nav aria-label="Mode" style="display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06)">
+      <span aria-current="page" style="height: 30px; display: flex; align-items: center; padding: 0 16px; border-radius: 999px; background: rgba(255,255,255,0.10); font-size: 13px; font-weight: 500">Practice</span>
+      <a href="Interview.dc.html" style="height: 30px; display: flex; align-items: center; padding: 0 16px; border-radius: 999px; font-size: 13px; color: #828288; text-decoration: none">Interview</a>
+    </nav>
+    <div style="display: flex; align-items: center; gap: 14px">
+      <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #828288">112 / 300 min</span>
+      <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #A1A1A6; padding: 3px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.10)">Ctrl K</span>
+    </div>
+  </div>
+
+  <div style="position: absolute; left: 50%; top: 66px; transform: translateX(-50%); width: 420px; height: 420px; display: flex; align-items: center; justify-content: center">
+    <dc-import name="Orb" phase="{{orbPhase}}" size="{{ 400 }}" framed="{{ false }}" hint-size="400px,400px"></dc-import>
+  </div>
+
+  <div style="position: absolute; left: 50%; top: 512px; transform: translateX(-50%); width: 1160px; display: flex; flex-wrap: wrap; justify-content: center; column-gap: 0.32em; row-gap: 6px; font-size: 32px; font-weight: 300; letter-spacing: -0.01em">
+    <sc-for list="{{words}}" as="w" hint-placeholder-count="11">
+      <button type="button" onClick="{{w.pick}}" aria-label="{{w.aria}}" style="{{w.st}}">{{w.w}}</button>
+    </sc-for>
+  </div>
+
+  <div style="position: absolute; left: 50%; top: 600px; transform: translateX(-50%); width: 900px; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center">
+
+    <sc-if value="{{show.ready}}" hint-placeholder-val="{{ false }}">
+      <span style="font-size: 15px; color: #A1A1A6">{{readyText}}</span>
+      <div style="display: flex; gap: 10px">
+        <button type="button" onClick="{{listen}}" style="height: 40px; padding: 0 18px; border-radius: 999px; border: none; background: #EDEDEF; color: #0B0B0C; font-size: 14px; font-weight: 500; cursor: pointer">Listen <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; opacity: 0.55; margin-left: 6px">Space</span></button>
+        <button type="button" onClick="{{speak}}" style="height: 40px; padding: 0 18px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.14); background: transparent; font-size: 14px; cursor: pointer">Speak <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #828288; margin-left: 6px">R</span></button>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{show.listening}}" hint-placeholder-val="{{ false }}">
+      <span style="font-size: 15px; color: #A1A1A6">Listen to the rhythm, then it's your turn.</span>
+    </sc-if>
+
+    <sc-if value="{{show.speaking}}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; align-items: center; gap: 10px; font-size: 15px">
+        <span style="width: 8px; height: 8px; border-radius: 4px; background: #3FB950; box-shadow: 0 0 12px 2px rgba(63,185,80,0.6)"></span>
+        <span style="color: #A1A1A6">Listening</span>
+        <span style="font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums">{{clock}}</span>
+      </div>
+      <button type="button" onClick="{{stop}}" style="height: 40px; padding: 0 18px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.14); background: transparent; font-size: 14px; cursor: pointer">Done <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #828288; margin-left: 6px">R</span></button>
+    </sc-if>
+
+    <sc-if value="{{show.thinking}}" hint-placeholder-val="{{ false }}">
+      <span style="font-size: 15px; color: #828288">Listening back…</span>
+    </sc-if>
+
+    <sc-if value="{{show.fix}}" hint-placeholder-val="{{ true }}">
+      <div style="display: flex; align-items: baseline; gap: 10px">
+        <span style="font-size: 22px; font-weight: 500; font-variant-numeric: tabular-nums">78</span>
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #828288">+4 SINCE LAST TRY · ONE FIX</span>
+      </div>
+      <p style="margin: 0; max-width: 720px; font-size: 17px; line-height: 1.55; color: #D4D4D8">In <span style="color: #FFFFFF">writes</span> and <span style="color: #FFFFFF">retries</span>, your <span style="font-family: 'Noto Sans', sans-serif">/ɹ/</span> comes out as <span style="font-family: 'Noto Sans', sans-serif">/h/</span>. Curl the tongue tip back and start your voice right away, without a puff of air.</p>
+      <div style="display: flex; gap: 10px">
+        <button type="button" onClick="{{loopWrites}}" style="height: 40px; padding: 0 18px; border-radius: 999px; border: none; background: #EDEDEF; color: #0B0B0C; font-size: 14px; font-weight: 500; cursor: pointer">Loop “writes” <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; opacity: 0.55; margin-left: 6px">L</span></button>
+        <button type="button" onClick="{{speak}}" style="height: 40px; padding: 0 18px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.14); background: transparent; font-size: 14px; cursor: pointer">Try again <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #828288; margin-left: 6px">R</span></button>
+        <button type="button" onClick="{{next}}" style="height: 40px; padding: 0 18px; border-radius: 999px; border: none; background: transparent; color: #A1A1A6; font-size: 14px; cursor: pointer">Next <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #828288; margin-left: 6px">N</span></button>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{show.detail}}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; align-items: baseline; gap: 14px; font-size: 15px">
+        <span style="font-size: 20px; font-weight: 500">{{d.word}}</span>
+        <span style="font-family: 'Noto Sans', sans-serif; color: #D4D4D8">{{d.ipa}}</span>
+        <span style="color: #828288">{{d.heardLabel}}</span>
+        <span style="font-family: 'Noto Sans', sans-serif; color: #A1A1A6">{{d.heard}}</span>
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #A1A1A6">{{d.score}}</span>
+      </div>
+      <p style="margin: 0; max-width: 680px; font-size: 16px; line-height: 1.55; color: #D4D4D8">{{d.tip}}</p>
+      <div style="display: flex; gap: 10px">
+        <button type="button" style="height: 40px; padding: 0 18px; border-radius: 999px; border: none; background: #EDEDEF; color: #0B0B0C; font-size: 14px; font-weight: 500; cursor: pointer">Loop A/B <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; opacity: 0.55; margin-left: 6px">L</span></button>
+        <button type="button" style="height: 40px; padding: 0 18px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.14); background: transparent; font-size: 14px; cursor: pointer">Slow 0.75× <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #828288; margin-left: 6px">1</span></button>
+        <button type="button" onClick="{{clearSel}}" style="height: 40px; padding: 0 18px; border-radius: 999px; border: none; background: transparent; color: #A1A1A6; font-size: 14px; cursor: pointer">Back <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #828288; margin-left: 6px">Esc</span></button>
+      </div>
+    </sc-if>
+  </div>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 26px; display: flex; justify-content: center; gap: 26px; font-size: 12px; color: #828288">
+    <span><span style="font-family: 'JetBrains Mono', monospace; color: #A1A1A6">Space</span> listen</span>
+    <span><span style="font-family: 'JetBrains Mono', monospace; color: #A1A1A6">R</span> speak</span>
+    <span><span style="font-family: 'JetBrains Mono', monospace; color: #A1A1A6">← →</span> words</span>
+    <span><span style="font-family: 'JetBrains Mono', monospace; color: #A1A1A6">L</span> loop</span>
+    <span><span style="font-family: 'JetBrains Mono', monospace; color: #A1A1A6">Ctrl K</span> everything else</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+var W = [
+  { w: 'We', s: 96, ipa: '/wiː/', ms: 170 },
+  { w: 'need', s: 94, ipa: '/niːd/', ms: 230 },
+  { w: 'idempotent', s: 61, ipa: '/ˌaɪdɛmˈpoʊtənt/', heard: '/ˌidɛmˈpotʃənt/', ms: 660, tip: 'Open the first sound into “eye”, not “ee”, and keep the t in “-tent” a clean t. In Portuguese it slides into “tch” before a short i.' },
+  { w: 'consumers', s: 88, ipa: '/kənˈsuːmɚz/', ms: 480 },
+  { w: 'to', s: 97, ipa: '/tuː/', ms: 110 },
+  { w: 'prevent', s: 91, ipa: '/pɹɪˈvɛnt/', ms: 400 },
+  { w: 'duplicate', s: 79, ipa: '/ˈduːplɪkət/', heard: '/ˈduplikətʃi/', ms: 440, tip: 'End on a closed t with no vowel after it. Stop the air at the tongue and let the word end there.' },
+  { w: 'writes', s: 68, ipa: '/ɹaɪts/', heard: '/haɪts/', ms: 280, tip: 'Start with the tongue tip curled back, lips slightly rounded, voice on from the first moment. No breath before it.' },
+  { w: 'during', s: 92, ipa: '/ˈdʊɹɪŋ/', ms: 280 },
+  { w: 'network', s: 84, ipa: '/ˈnɛtwɝk/', ms: 400 },
+  { w: 'retries', s: 72, ipa: '/ɹiːˈtɹaɪz/', heard: '/hiˈtɾaɪz/', ms: 560, tip: 'Same /ɹ/ twice: curled tip, no tap. Stress the second syllable: re-TRIES.' }
+];
+var ORB = { ready: 'idle', yourTurn: 'idle', listening: 'listening', speaking: 'speaking', thinking: 'thinking', result: 'result' };
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { phase: 'result', sel: -1, active: -1, tenths: 0 };
+    this.timers = [];
+  }
+  componentWillUnmount() { this.clear(); }
+  clear() { this.timers.forEach(function (id) { clearTimeout(id); clearInterval(id); }); this.timers = []; }
+  later(fn, ms) { this.timers.push(setTimeout(fn, ms)); }
+  listen() {
+    var self = this; this.clear();
+    this.setState({ phase: 'listening', sel: -1, active: 0 });
+    var at = 300;
+    W.forEach(function (w, i) { self.later(function () { self.setState({ active: i }); }, at); at += w.ms + 60; });
+    this.later(function () { self.setState({ phase: 'yourTurn', active: -1 }); }, at + 300);
+  }
+  speak() {
+    var self = this; this.clear();
+    this.setState({ phase: 'speaking', sel: -1, active: -1, tenths: 0 });
+    this.timers.push(setInterval(function () { self.setState({ tenths: self.state.tenths + 1 }); }, 100));
+  }
+  stop() {
+    var self = this; this.clear();
+    this.setState({ phase: 'thinking' });
+    this.later(function () { self.setState({ phase: 'result' }); }, 1600);
+  }
+  renderVals() {
+    var self = this, st = this.state, ph = st.phase;
+    var words = W.map(function (w, i) {
+      var color = '#D9D9DC', deco = 'none';
+      if (ph === 'listening') color = i === st.active ? '#FFFFFF' : i < st.active ? '#A1A1A6' : '#4A4A4F';
+      if (ph === 'thinking') color = '#6E6E73';
+      if (ph === 'result') {
+        var weak = w.s < 85;
+        color = weak ? '#FFFFFF' : '#8E8E93';
+        if (weak) deco = 'underline dotted rgba(255,255,255,' + (w.s < 75 ? 0.85 : 0.4) + ') 2px';
+      }
+      var on = i === st.sel;
+      return {
+        w: w.w, aria: w.w + (ph === 'result' ? ', score ' + w.s : ''),
+        pick: function () { if (self.state.phase === 'result') self.setState({ sel: self.state.sel === i ? -1 : i }); },
+        st: 'border:none;background:' + (on ? 'rgba(255,255,255,0.09)' : 'transparent') + ';padding:2px 6px;border-radius:10px;font-size:32px;font-weight:300;letter-spacing:-0.01em;cursor:pointer;color:' + color + ';text-decoration:' + deco + ';text-underline-offset:9px;transition:color 220ms ease, background 220ms ease'
+      };
+    });
+    var cur = st.sel >= 0 ? W[st.sel] : null;
+    var secs = st.tenths / 10;
+    return {
+      words: words,
+      orbPhase: ORB[ph],
+      readyText: ph === 'yourTurn' ? 'Your turn. Shadow it.' : 'Listen first, then shadow it.',
+      clock: '00:' + (secs < 10 ? '0' : '') + secs.toFixed(1),
+      show: {
+        ready: ph === 'ready' || ph === 'yourTurn',
+        listening: ph === 'listening', speaking: ph === 'speaking', thinking: ph === 'thinking',
+        fix: ph === 'result' && !cur, detail: ph === 'result' && !!cur
+      },
+      d: cur ? {
+        word: cur.w, ipa: cur.ipa, score: cur.s,
+        heardLabel: cur.heard ? 'you said' : '', heard: cur.heard || '',
+        tip: cur.tip || 'Clean. Nothing to fix in this word.'
+      } : { word: '', ipa: '', score: '', heardLabel: '', heard: '', tip: '' },
+      listen: function () { self.listen(); },
+      speak: function () { self.speak(); },
+      stop: function () { self.stop(); },
+      next: function () { self.clear(); self.setState({ phase: 'ready', sel: -1, active: -1 }); },
+      loopWrites: function () { self.setState({ sel: 7 }); },
+      clearSel: function () { self.setState({ sel: -1 }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

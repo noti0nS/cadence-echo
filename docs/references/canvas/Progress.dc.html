@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Progress</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;family=Noto+Sans:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0B0C}
+a{color:#EDEDEF}a:hover{color:#FFFFFF}
+button{font:inherit;color:inherit}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; position: relative; overflow: hidden; background: #0B0B0C; color: #EDEDEF; font-family: Inter, sans-serif">
+
+  <div style="position: absolute; inset: 40px 80px; border-radius: 28px; background: linear-gradient(180deg, #151517 0%, #101012 100%); border: 1px solid rgba(255,255,255,0.07); box-shadow: inset 0 1px 0 rgba(255,255,255,0.05); padding: 40px 48px; box-sizing: border-box; display: flex; flex-direction: column; gap: 34px">
+
+    <div style="display: flex; justify-content: space-between; align-items: baseline">
+      <div style="display: flex; align-items: baseline; gap: 16px">
+        <h1 style="margin: 0; font-size: 28px; font-weight: 400; letter-spacing: -0.01em">Your sounds</h1>
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; color: #828288">LAST 14 DAYS · 312 ATTEMPTS</span>
+      </div>
+      <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #A1A1A6; padding: 3px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.10)">Esc</span>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px">
+      <sc-for list="{{weak}}" as="w" hint-placeholder-count="3">
+        <div style="padding: 20px 22px; border-radius: 18px; background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.08); display: flex; align-items: center; gap: 22px">
+          <span style="font-family: 'Noto Sans', sans-serif; font-size: 52px; font-weight: 400; line-height: 1; width: 64px; text-align: center">{{w.ipa}}</span>
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 6px">
+            <div style="display: flex; align-items: baseline; gap: 10px">
+              <span style="font-size: 24px; font-weight: 500; font-variant-numeric: tabular-nums">{{w.score}}</span>
+              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #A1A1A6">{{w.trend}}</span>
+            </div>
+            <span style="font-size: 13px; color: #8E8E93">{{w.words}}</span>
+          </div>
+          <button type="button" style="height: 34px; padding: 0 14px; border-radius: 999px; border: none; background: #EDEDEF; color: #0B0B0C; font-size: 13px; font-weight: 500; cursor: pointer">Drill</button>
+        </div>
+      </sc-for>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 10px">
+      <sc-for list="{{tiles}}" as="t" hint-placeholder-count="24">
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0 10px; border-radius: 14px; background: rgba(255,255,255,0.02)">
+          <span style="{{t.ipaSt}}">{{t.ipa}}</span>
+          <div aria-hidden="true" style="display: grid; grid-template-columns: repeat(5, 5px); gap: 3px">
+            <sc-for list="{{t.dots}}" as="d" hint-placeholder-count="20"><span style="{{d.st}}"></span></sc-for>
+          </div>
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #A1A1A6">{{t.score}}</span>
+        </div>
+      </sc-for>
+    </div>
+
+    <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 40px; align-items: end">
+      <div style="display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; justify-content: space-between">
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; color: #828288">ACCURACY · 30 DAYS</span>
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #A1A1A6">62 → 78</span>
+        </div>
+        <div style="position: relative; height: 90px">
+          <sc-for list="{{trend}}" as="p" hint-placeholder-count="30"><span style="{{p.st}}"></span></sc-for>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; justify-content: space-between">
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; color: #828288">AZURE · NOVEMBER</span>
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #A1A1A6">112 / 300 min</span>
+        </div>
+        <div style="position: relative; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.08)">
+          <div style="width: 37%; height: 6px; border-radius: 3px; background: #EDEDEF"></div>
+          <span style="position: absolute; left: 80%; top: -5px; width: 1px; height: 16px; background: #828288"></span>
+          <span style="position: absolute; left: 98%; top: -5px; width: 1px; height: 16px; background: #A1A1A6"></span>
+        </div>
+        <div style="display: flex; justify-content: space-between; font-size: 12px; color: #8E8E93">
+          <span>Practice 71 · Interview 41</span>
+          <span>warn 240 · stop 294</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+var P = [['θ', 58], ['ɹ', 64], ['ð', 66], ['ɫ', 70], ['ɪ', 72], ['æ', 75], ['ŋ', 78], ['v', 80], ['ʊ', 81], ['t', 82], ['z', 83], ['ɝ', 84], ['aɪ', 85], ['iː', 86], ['uː', 87], ['oʊ', 87], ['ʃ', 88], ['dʒ', 89], ['tʃ', 90], ['d', 90], ['w', 91], ['eɪ', 92], ['k', 93], ['s', 94]];
+class Component extends DCLogic {
+  renderVals() {
+    var trend = [];
+    for (var i = 0; i < 30; i++) {
+      var v = 62 + 16 * (i / 29) + 3 * Math.sin(i * 1.3) * (1 - i / 40);
+      trend.push({ st: 'position:absolute;width:7px;height:7px;border-radius:50%;background:' + (i === 29 ? '#FFFFFF' : 'rgba(237,237,239,' + (0.25 + 0.6 * i / 29).toFixed(2) + ')') + ';left:calc(' + (i / 29 * 100).toFixed(2) + '% - 3.5px);top:' + ((1 - (v - 55) / 30) * 90 - 3.5).toFixed(1) + 'px' + (i === 29 ? ';box-shadow:0 0 12px 2px rgba(255,255,255,0.35)' : '') });
+    }
+    return {
+      weak: [
+        { ipa: 'θ', score: 58, trend: '▲ 6 this week', words: 'throughput · thread · threshold' },
+        { ipa: 'ɹ', score: 64, trend: '▲ 2 this week', words: 'retry · route · runtime' },
+        { ipa: 'ð', score: 66, trend: '— flat', words: 'the · within · other' }
+      ],
+      tiles: P.map(function (p) {
+        var lit = Math.round(p[1] / 5);
+        var dots = [];
+        for (var k = 0; k < 20; k++) dots.push({ st: 'width:5px;height:5px;border-radius:50%;background:' + (k < lit ? '#EDEDEF' : '#2A2A2E') });
+        return { ipa: p[0], score: p[1], dots: dots, ipaSt: 'font-family:Noto Sans,sans-serif;font-size:22px;color:' + (p[1] < 75 ? '#FFFFFF' : '#A1A1A6') };
+      }),
+      trend: trend
+    };
+  }
+}
+</script>
+</body>
+</html>
