@@ -1,13 +1,16 @@
-use domain::{DrillTopic, InterviewStyle, PlaybackSpeed, UiCommand};
+use domain::{DrillTopic, InterviewStyle, PlaybackSpeed, StatusLevel, UiCommand};
 use rune::{Color, El, TextStyle, col, icon, row, spacer, text};
 use rune_kit::{Kit, TextInput};
 
-use crate::state::{AppState, Mode, Overlay, PaletteAction, PaletteRow, PracticePhase};
+use crate::state::{
+    AppState, Mode, Overlay, PaletteAction, PaletteRow, PracticePhase, StatusLine,
+};
 
 pub fn execute_palette_action(s: &mut AppState, action: PaletteAction) {
     s.overlay = None;
     s.palette.query.focused = false;
     s.prompt_input.focused = false;
+    s.interview_prompt_input.focused = false;
     s.text_input_focused = false;
     s.mark_activity();
     match action {
@@ -20,6 +23,20 @@ pub fn execute_palette_action(s: &mut AppState, action: PaletteAction) {
             s.prompt_input.focused = true;
             s.text_input_focused = true;
             s.sync_orb_phase();
+        }
+        PaletteAction::FocusInterviewPrompt => {
+            s.mode = Mode::Interview;
+            s.sync_orb_phase();
+            if s.can_describe_interview() {
+                s.interview_prompt_input.focused = true;
+                s.text_input_focused = true;
+            } else {
+                s.status = Some(StatusLine {
+                    level: StatusLevel::Info,
+                    message: "Finish this answer first, then describe the next interview.".into(),
+                    action: None,
+                });
+            }
         }
         PaletteAction::DrillWeakest(ipa) => {
             s.mode = Mode::Practice;

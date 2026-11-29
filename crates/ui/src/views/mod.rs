@@ -1,4 +1,5 @@
 pub mod compare_pitch;
+pub mod composer;
 pub mod interview;
 pub mod palette;
 pub mod practice;

@@ -10,8 +10,8 @@ pub use schemas::*;
 
 use async_trait::async_trait;
 use domain::{
-    AppConfig, CoachFeedback, DrillTopic, InterviewCategory, InterviewDebrief, InterviewTurnRecord,
-    InterviewerTurn,
+    AppConfig, CoachFeedback, DrillTopic, InterviewBrief, InterviewCategory, InterviewDebrief,
+    InterviewTurnRecord, InterviewerTurn,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -121,18 +121,63 @@ pub struct GeneratedPromptDrillResponse {
     pub pt_br_tags: Vec<String>,
 }
 
+/// Asks the interviewer agent to plan a whole interview up front.
+/// With `prompt` set, the user described the interview they want and the agent may reject it.
+/// Without it, the agent plans an interview for `category`, steered by `weak_phonemes`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct InterviewOpenRequest {
+pub struct InterviewPlanRequest {
     pub learner_profile: LearnerProfileInput,
     pub persona: String,
     pub category: InterviewCategory,
+    pub prompt: Option<String>,
+    pub weak_phonemes: Vec<String>,
     pub recent_questions: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GeneratedInterviewBriefResponse {
+    pub is_valid: bool,
+    pub rejection_reason: String,
+    pub title: String,
+    pub category: InterviewCategory,
+    pub scenario: String,
+    pub opening_question: String,
+    pub probe_angles: Vec<String>,
+    pub key_points: Vec<String>,
+    pub focus_vocabulary: Vec<String>,
+}
+
+impl GeneratedInterviewBriefResponse {
+    /// `None` when the agent rejected the request or returned no usable opening question.
+    pub fn into_brief(self) -> Option<InterviewBrief> {
+        let opening_question = self.opening_question.trim().to_string();
+        if !self.is_valid || opening_question.is_empty() {
+            return None;
+        }
+        let clean = |v: Vec<String>, max: usize| -> Vec<String> {
+            v.into_iter()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .take(max)
+                .collect()
+        };
+        Some(InterviewBrief {
+            title: self.title.trim().to_string(),
+            category: self.category,
+            scenario: self.scenario.trim().to_string(),
+            opening_question,
+            probe_angles: clean(self.probe_angles, 4),
+            key_points: clean(self.key_points, 5),
+            focus_vocabulary: clean(self.focus_vocabulary, 8),
+        })
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FollowUpRequest {
     pub persona: String,
     pub category: InterviewCategory,
+    pub brief: Option<InterviewBrief>,
     pub turns: Vec<InterviewTurnSummaryInput>,
     pub follow_ups_remaining: u8,
 }
@@ -150,6 +195,7 @@ pub struct InterviewTurnSummaryInput {
 pub struct DebriefRequest {
     pub persona: String,
     pub category: InterviewCategory,
+    pub brief: Option<InterviewBrief>,
     pub turns: Vec<InterviewTurnRecord>,
     pub aggregate_accuracy: Option<f32>,
     pub aggregate_fluency: Option<f32>,
@@ -192,7 +238,11 @@ pub trait CoachClient: Send + Sync {
 
 #[async_trait]
 pub trait InterviewerAgent: Send + Sync {
-    async fn open(&self, req: &InterviewOpenRequest) -> Result<LlmOutput<InterviewerTurn>, CoachError>;
+    /// Plans the whole interview (scenario, opening question, hidden probe angles and rubric).
+    async fn plan(
+        &self,
+        req: &InterviewPlanRequest,
+    ) -> Result<LlmOutput<GeneratedInterviewBriefResponse>, CoachError>;
 
     async fn follow_up(
         &self,

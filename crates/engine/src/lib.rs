@@ -1,13 +1,14 @@
 use chrono::{DateTime, Utc};
 use coach::{
     DebriefRequest, DiagnosisScoresInput, DrillGenerationRequest, FollowUpRequest,
-    InterviewOpenRequest, InterviewTurnSummaryInput, LearnerProfileInput, ProblemPhonemeInput,
+    InterviewPlanRequest, InterviewTurnSummaryInput, LearnerProfileInput, ProblemPhonemeInput,
     ProblemWordInput, PromptDrillRequest, ScriptedDiagnosisRequest, build_coach_adapter,
     build_interviewer_adapter, build_local_debrief,
 };
 use domain::{
     AppConfig, AppPaths, AssessmentResult, AttemptId, AudioBackend, CaptureMeter, Drill, DrillId,
-    DrillMode, DrillSource, DrillTopic, InterviewCategory, InterviewSessionId, InterviewStyle,
+    DrillMode, DrillSource, DrillTopic, InterviewBrief, InterviewCategory, InterviewSessionId,
+    InterviewStyle,
     InterviewTurnRecord, InterviewerTurn, ModelDownloadProgress, ModelReadiness,
     NoopAudioBackend, PlaybackSpeed, PlaybackTrack, SessionMode, StatusAction, StatusLevel,
     TimeSpanMs, TransportState, UiCommand, VisualTrack, WorkerEvent, derive_local_primary_fix,
@@ -86,6 +87,8 @@ struct ActiveInterview {
     persona: String,
     #[allow(dead_code)]
     style: InterviewStyle,
+    /// Hidden plan from `InterviewerAgent::plan`; `None` when a seed question opened the interview.
+    brief: Option<InterviewBrief>,
     turns: Vec<InterviewTurnRecord>,
     current_question_drill: Drill,
     follow_ups_remaining: u8,
@@ -463,8 +466,27 @@ impl EngineCore {
                 persona,
                 style,
             } => {
-                self.cmd_start_interview(category, persona, style).await;
+                self.cmd_start_interview(category, persona, style, None)
+                    .await;
             }
+            UiCommand::StartCustomInterview {
+                prompt,
+                persona,
+                style,
+            } => match domain::validate_practice_prompt(&prompt) {
+                Ok(clean) => {
+                    let category = self
+                        .interview
+                        .as_ref()
+                        .map(|iv| iv.category)
+                        .unwrap_or_default();
+                    self.cmd_start_interview(category, persona, style, Some(clean))
+                        .await;
+                }
+                Err(msg) => (self.emit)(WorkerEvent::InterviewPromptRejected {
+                    reason: msg.to_string(),
+                }),
+            },
             UiCommand::ReplayQuestion => {
                 if let Some(iv) = &self.interview {
                     let q_text = iv.current_question_drill.target_text.clone();
@@ -1518,18 +1540,7 @@ impl EngineCore {
             return;
         };
 
-        let recent_weak_phonemes = storage::build_dashboard_snapshot(
-            &self.conn,
-            self.config.quota.monthly_limit_seconds,
-            self.config.quota.allow_paid_override,
-        )
-        .map(|d| {
-            d.weakest_three
-                .into_iter()
-                .map(|p| p.phoneme_ipa)
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
+        let recent_weak_phonemes = self.weakest_phonemes();
 
         let recent_sentences = self
             .drill_queue
@@ -1636,40 +1647,53 @@ impl EngineCore {
         }
     }
 
+    fn weakest_phonemes(&self) -> Vec<String> {
+        storage::build_dashboard_snapshot(
+            &self.conn,
+            self.config.quota.monthly_limit_seconds,
+            self.config.quota.allow_paid_override,
+        )
+        .map(|d| {
+            d.weakest_three
+                .into_iter()
+                .map(|p| p.phoneme_ipa)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default()
+    }
+
+    /// Starts an interview planned by `InterviewerAgent::plan`. With `prompt`, the user described
+    /// the interview they want: a rejection or planning failure is reported and nothing starts.
+    /// Without it, the agent plans one for `category`, falling back to a seed question.
     async fn cmd_start_interview(
         &mut self,
         category: InterviewCategory,
         persona: String,
         style: InterviewStyle,
+        prompt: Option<String>,
     ) {
         self.ab_loop_active.store(false, Ordering::Release);
         self.audio.stop_playback();
 
-        let session_id = Uuid::now_v7();
+        let is_custom = prompt.is_some();
         let effective_persona = if persona.trim().is_empty() {
             self.config.interview.persona.clone()
         } else {
             persona
         };
-        let _ = storage::create_interview_session(
-            &self.conn,
-            session_id,
-            &effective_persona,
-            category.as_str(),
-            style,
-        );
-
         let recent = storage::list_recent_interview_questions(&self.conn, 30).unwrap_or_default();
-        let question_text = if let Some(agent) = build_interviewer_adapter(&self.config) {
-            match agent
-                .open(&InterviewOpenRequest {
-                    learner_profile: LearnerProfileInput::from_config(&self.config),
-                    persona: effective_persona.clone(),
-                    category,
-                    recent_questions: recent,
-                })
-                .await
-            {
+
+        let mut brief: Option<InterviewBrief> = None;
+        if let Some(agent) = build_interviewer_adapter(&self.config) {
+            let req = InterviewPlanRequest {
+                learner_profile: LearnerProfileInput::from_config(&self.config),
+                persona: effective_persona.clone(),
+                category,
+                prompt,
+                weak_phonemes: self.weakest_phonemes(),
+                recent_questions: recent.clone(),
+            };
+            match agent.plan(&req).await {
                 Ok(out) => {
                     let _ = storage::record_usage(
                         &self.conn,
@@ -1680,20 +1704,83 @@ impl EngineCore {
                         out.usage.completion_tokens,
                         UsageStatus::Succeeded,
                     );
-                    out.value.text
+                    let rejection = out.value.rejection_reason.trim().to_string();
+                    match out.value.into_brief() {
+                        Some(mut b) => {
+                            if !is_custom {
+                                b.category = category;
+                            }
+                            brief = Some(b);
+                        }
+                        None if is_custom => {
+                            let reason = if rejection.is_empty() {
+                                "Describe an interview to practice: a role, domain, or scenario."
+                                    .to_string()
+                            } else {
+                                rejection
+                            };
+                            (self.emit)(WorkerEvent::InterviewPromptRejected { reason });
+                            return;
+                        }
+                        None => {}
+                    }
                 }
-                Err(_) => self.pick_seed_interview_question(category),
+                Err(e) => {
+                    let _ = storage::record_usage(
+                        &self.conn,
+                        UsageProvider::InterviewerLlm,
+                        None,
+                        0,
+                        0,
+                        0,
+                        UsageStatus::Failed,
+                    );
+                    if is_custom {
+                        (self.emit)(WorkerEvent::InterviewPromptFailed {
+                            message: format!("Could not plan that interview: {e}"),
+                        });
+                        return;
+                    }
+                }
             }
-        } else {
-            self.pick_seed_interview_question(category)
+        } else if is_custom {
+            (self.emit)(WorkerEvent::InterviewPromptFailed {
+                message: "Custom interviews need a coach API key · Ctrl ,".into(),
+            });
+            return;
+        }
+
+        let effective_category = brief.as_ref().map(|b| b.category).unwrap_or(category);
+        let question_text = match &brief {
+            Some(b) => b.opening_question.clone(),
+            None => self.pick_seed_interview_question(category, &recent),
         };
+        let title = brief
+            .as_ref()
+            .map(|b| b.title.clone())
+            .filter(|t| !t.is_empty())
+            .unwrap_or_else(|| effective_category.label().to_string());
+
+        let session_id = Uuid::now_v7();
+        let _ = storage::create_interview_session(
+            &self.conn,
+            session_id,
+            &effective_persona,
+            effective_category.as_str(),
+            style,
+        );
+        (self.emit)(WorkerEvent::InterviewPlanned {
+            title: title.clone(),
+            category: effective_category,
+            is_custom,
+        });
 
         let q_drill = Drill {
             id: Uuid::now_v7(),
             mode: DrillMode::Interview,
             source: DrillSource::Interviewer,
-            category: category.as_str().to_string(),
-            title: format!("Interview Q1 · {}", category.label()),
+            category: effective_category.as_str().to_string(),
+            title: format!("Interview Q1 · {title}"),
             target_text: question_text.clone(),
             target_phonemes: vec![],
             pt_br_tags: vec![],
@@ -1704,9 +1791,10 @@ impl EngineCore {
 
         self.interview = Some(ActiveInterview {
             session_id,
-            category,
+            category: effective_category,
             persona: effective_persona,
             style,
+            brief,
             turns: Vec::new(),
             current_question_drill: q_drill,
             follow_ups_remaining: self.config.interview.max_follow_ups.min(2),
@@ -1720,11 +1808,15 @@ impl EngineCore {
             .await;
     }
 
-    fn pick_seed_interview_question(&self, category: InterviewCategory) -> String {
-        storage::list_seed_interview_questions(&self.conn, Some(category.as_str()))
-            .ok()
-            .and_then(|list| list.into_iter().next())
-            .map(|d| d.target_text)
+    /// First seed question for `category` not asked recently, so offline interviews rotate.
+    fn pick_seed_interview_question(&self, category: InterviewCategory, recent: &[String]) -> String {
+        let seeds = storage::list_seed_interview_questions(&self.conn, Some(category.as_str()))
+            .unwrap_or_default();
+        seeds
+            .iter()
+            .find(|d| !recent.contains(&d.target_text))
+            .or_else(|| seeds.first())
+            .map(|d| d.target_text.clone())
             .unwrap_or_else(|| {
                 "Walk me through how you would make a payment webhook consumer idempotent under duplicate deliveries.".into()
             })
@@ -1918,6 +2010,7 @@ impl EngineCore {
                     .follow_up(&FollowUpRequest {
                         persona: iv.persona.clone(),
                         category: iv.category,
+                        brief: iv.brief.clone(),
                         turns: summary_turns,
                         follow_ups_remaining: follow_ups_left,
                     })
@@ -2018,6 +2111,7 @@ impl EngineCore {
             let req = DebriefRequest {
                 persona: iv.persona.clone(),
                 category: iv.category,
+                brief: iv.brief.clone(),
                 turns: iv.turns.clone(),
                 aggregate_accuracy: (acc_n > 0).then(|| acc_sum / acc_n as f32),
                 aggregate_fluency: (flu_n > 0).then(|| flu_sum / flu_n as f32),
@@ -2427,6 +2521,197 @@ mod tests {
                 .iter()
                 .any(|e| matches!(e, WorkerEvent::PromptGenerationRejected { .. }))
         );
+
+        handle.shutdown();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    fn chat_response(content: serde_json::Value) -> String {
+        serde_json::json!({
+            "choices": [{ "message": { "content": content.to_string() } }],
+            "usage": { "prompt_tokens": 60, "completion_tokens": 40 }
+        })
+        .to_string()
+    }
+
+    async fn wait_for(
+        events: &Arc<Mutex<Vec<WorkerEvent>>>,
+        pred: impl Fn(&WorkerEvent) -> bool,
+    ) -> bool {
+        for _ in 0..60 {
+            if events.lock().unwrap().iter().any(&pred) {
+                return true;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        false
+    }
+
+    #[tokio::test]
+    async fn interview_plans_custom_rejected_and_automatic_flows() {
+        let custom_brief = chat_response(serde_json::json!({
+            "is_valid": true,
+            "rejection_reason": "",
+            "title": "Fintech Payments",
+            "category": "behavioral",
+            "scenario": "Series C fintech; candidate led a payments migration.",
+            "opening_question": "Tell me about a time you led a risky payments migration.",
+            "probe_angles": ["rollback plan", "stakeholders"],
+            "key_points": ["clear ownership", "measured risk", "outcome"],
+            "focus_vocabulary": ["throughput"]
+        }));
+        let rejected_brief = chat_response(serde_json::json!({
+            "is_valid": false,
+            "rejection_reason": "Describe an interview: a role, domain, or scenario.",
+            "title": "",
+            "category": "system_design",
+            "scenario": "",
+            "opening_question": "",
+            "probe_angles": [],
+            "key_points": [],
+            "focus_vocabulary": []
+        }));
+        // The agent drifts to another category; automatic interviews keep the requested one.
+        let auto_brief = chat_response(serde_json::json!({
+            "is_valid": true,
+            "rejection_reason": "",
+            "title": "Rate Limiter",
+            "category": "postmortem",
+            "scenario": "Public API with bursty partners.",
+            "opening_question": "How would you design a distributed rate limiter for our public API?",
+            "probe_angles": ["clock skew"],
+            "key_points": ["token bucket"],
+            "focus_vocabulary": []
+        }));
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            for body in [custom_brief, rejected_brief, auto_brief] {
+                if let Ok((mut sock, _)) = listener.accept().await {
+                    let mut buf = vec![0u8; 65536];
+                    let _ = sock.read(&mut buf).await;
+                    let hdr = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ = sock.write_all(hdr.as_bytes()).await;
+                    let _ = sock.write_all(body.as_bytes()).await;
+                }
+            }
+        });
+
+        let root = std::env::temp_dir().join(format!("cadence_iv_plan_test_{}", Uuid::new_v4()));
+        let paths = AppPaths::from_root(root.clone());
+        storage::ensure_app_dirs(&paths).unwrap();
+        let mut cfg = AppConfig::default();
+        cfg.coach.api_key = "test-coach-key".into();
+        cfg.coach.base_url = Some(format!("http://{addr}/v1"));
+        storage::save_config(&paths, &cfg).unwrap();
+
+        let events = Arc::new(Mutex::new(Vec::<WorkerEvent>::new()));
+        let ev_c = Arc::clone(&events);
+        let handle = spawn_engine_with_overrides(
+            paths.clone(),
+            Arc::new(MockSpeechBackend),
+            Arc::new(move |e| {
+                ev_c.lock().unwrap().push(e);
+            }),
+            None,
+            None,
+        )
+        .unwrap();
+
+        // 1. Custom prompt → brief category and opening question are used.
+        handle.send(UiCommand::StartCustomInterview {
+            prompt: "fintech payments migration".into(),
+            persona: String::new(),
+            style: InterviewStyle::Focus,
+        });
+        assert!(
+            wait_for(&events, |e| matches!(e, WorkerEvent::InterviewerSpeaking { .. })).await,
+            "expected the planned opening question"
+        );
+        {
+            let evs = events.lock().unwrap();
+            let planned = evs.iter().find_map(|e| match e {
+                WorkerEvent::InterviewPlanned {
+                    title,
+                    category,
+                    is_custom,
+                } => Some((title.clone(), *category, *is_custom)),
+                _ => None,
+            });
+            assert_eq!(
+                planned,
+                Some(("Fintech Payments".into(), InterviewCategory::Behavioral, true))
+            );
+            let spoken = evs.iter().find_map(|e| match e {
+                WorkerEvent::InterviewerSpeaking { text, .. } => Some(text.clone()),
+                _ => None,
+            });
+            assert_eq!(
+                spoken.as_deref(),
+                Some("Tell me about a time you led a risky payments migration.")
+            );
+        }
+
+        // 2. Locally invalid prompt never reaches the agent.
+        events.lock().unwrap().clear();
+        handle.send(UiCommand::StartCustomInterview {
+            prompt: "!!".into(),
+            persona: String::new(),
+            style: InterviewStyle::Focus,
+        });
+        assert!(wait_for(&events, |e| matches!(e, WorkerEvent::InterviewPromptRejected { .. })).await);
+
+        // 3. Agent-rejected prompt → rejection, no new interview.
+        events.lock().unwrap().clear();
+        handle.send(UiCommand::StartCustomInterview {
+            prompt: "write me a python script".into(),
+            persona: String::new(),
+            style: InterviewStyle::Focus,
+        });
+        assert!(wait_for(&events, |e| matches!(e, WorkerEvent::InterviewPromptRejected { .. })).await);
+        {
+            let evs = events.lock().unwrap();
+            let reason = evs.iter().find_map(|e| match e {
+                WorkerEvent::InterviewPromptRejected { reason } => Some(reason.clone()),
+                _ => None,
+            });
+            assert_eq!(
+                reason.as_deref(),
+                Some("Describe an interview: a role, domain, or scenario.")
+            );
+            assert!(
+                !evs.iter()
+                    .any(|e| matches!(e, WorkerEvent::InterviewPlanned { .. }))
+            );
+        }
+
+        // 4. Automatic interview keeps the requested category.
+        events.lock().unwrap().clear();
+        handle.send(UiCommand::StartInterview {
+            category: InterviewCategory::SystemDesign,
+            persona: String::new(),
+            style: InterviewStyle::Focus,
+        });
+        assert!(wait_for(&events, |e| matches!(e, WorkerEvent::InterviewerSpeaking { .. })).await);
+        {
+            let evs = events.lock().unwrap();
+            let planned = evs.iter().find_map(|e| match e {
+                WorkerEvent::InterviewPlanned {
+                    title,
+                    category,
+                    is_custom,
+                } => Some((title.clone(), *category, *is_custom)),
+                _ => None,
+            });
+            assert_eq!(
+                planned,
+                Some(("Rate Limiter".into(), InterviewCategory::SystemDesign, false))
+            );
+        }
 
         handle.shutdown();
         let _ = std::fs::remove_dir_all(&root);

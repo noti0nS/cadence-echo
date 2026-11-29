@@ -68,8 +68,9 @@ pub fn build_local_debrief(
 #[cfg(test)]
 mod tests {
     use crate::{
-        CoachClient, DiagnosisScoresInput, InterviewOpenRequest, InterviewTurnSummaryInput,
-        InterviewerAgent, LearnerProfileInput, ScriptedDiagnosisRequest, openai::OpenAiAdapter,
+        CoachClient, DiagnosisScoresInput, GeneratedInterviewBriefResponse, InterviewPlanRequest,
+        InterviewTurnSummaryInput, InterviewerAgent, LearnerProfileInput, ScriptedDiagnosisRequest,
+        openai::OpenAiAdapter,
     };
     use domain::{DrillTopic, InterviewCategory, InterviewIntent};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -147,43 +148,68 @@ mod tests {
         assert_eq!(out.usage.prompt_tokens, 100);
     }
 
+    fn staff_profile() -> LearnerProfileInput {
+        LearnerProfileInput {
+            native_language: "pt-BR".into(),
+            target_accent: "en-US".into(),
+            target_role: "Staff Engineer".into(),
+        }
+    }
+
     #[tokio::test]
-    async fn openai_adapter_handles_interviewer_and_zero_follow_up_short_circuit() {
-        let turn_json = serde_json::json!({
-            "end_session": false,
-            "text": "How would you make a payment webhook consumer idempotent?",
-            "intent": "open"
+    async fn openai_adapter_plans_interview_and_zero_follow_up_short_circuit() {
+        let brief_json = serde_json::json!({
+            "is_valid": true,
+            "rejection_reason": "",
+            "title": "  Payments Webhooks ",
+            "category": "system_design",
+            "scenario": "Fintech processing card payments; webhooks arrive at least once.",
+            "opening_question": " How would you make a payment webhook consumer idempotent? ",
+            "probe_angles": ["dedup storage", " ", "ordering", "replays", "poison messages", "extra"],
+            "key_points": ["idempotency key", "unique constraint", "outbox"],
+            "focus_vocabulary": ["throughput", "retry"]
         })
         .to_string();
         let openai_resp = serde_json::json!({
-            "choices": [{ "message": { "content": turn_json } }],
+            "choices": [{ "message": { "content": brief_json } }],
             "usage": { "prompt_tokens": 40, "completion_tokens": 20 }
         })
         .to_string();
         let base = spawn_mock_llm(openai_resp).await;
         let adapter = OpenAiAdapter::new("test-key".into(), domain::DEFAULT_COACH_MODEL.into(), Some(base));
 
-        let open = adapter
-            .open(&InterviewOpenRequest {
-                learner_profile: LearnerProfileInput {
-                    native_language: "pt-BR".into(),
-                    target_accent: "en-US".into(),
-                    target_role: "Staff Engineer".into(),
-                },
+        let planned = adapter
+            .plan(&InterviewPlanRequest {
+                learner_profile: staff_profile(),
                 persona: "Staff engineer".into(),
                 category: InterviewCategory::SystemDesign,
+                prompt: Some("fintech payments interview".into()),
+                weak_phonemes: vec!["θ".into()],
                 recent_questions: vec![],
             })
             .await
             .unwrap();
-        assert_eq!(open.value.intent, InterviewIntent::Open);
+        assert_eq!(planned.usage.prompt_tokens, 40);
+        let brief = planned.value.into_brief().expect("valid brief");
+        assert_eq!(brief.title, "Payments Webhooks");
+        assert_eq!(
+            brief.opening_question,
+            "How would you make a payment webhook consumer idempotent?"
+        );
+        assert_eq!(brief.category, InterviewCategory::SystemDesign);
+        // Blank entries dropped, capped at 4 angles.
+        assert_eq!(
+            brief.probe_angles,
+            vec!["dedup storage", "ordering", "replays", "poison messages"]
+        );
 
         let fu_none = adapter
             .follow_up(&crate::FollowUpRequest {
                 persona: "Staff engineer".into(),
                 category: InterviewCategory::SystemDesign,
+                brief: Some(brief.clone()),
                 turns: vec![InterviewTurnSummaryInput {
-                    question: open.value.text,
+                    question: brief.opening_question.clone(),
                     recognized_text: "We use an idempotency key.".into(),
                     wpm: 140.0,
                     pause_count: 0,
@@ -195,6 +221,30 @@ mod tests {
             .unwrap();
         assert!(fu_none.is_none());
         let _ = DrillTopic::SystemDesign;
+        let _ = InterviewIntent::Open;
+    }
+
+    #[test]
+    fn rejected_or_empty_brief_yields_none() {
+        let rejected = GeneratedInterviewBriefResponse {
+            is_valid: false,
+            rejection_reason: "Describe an interview to practice.".into(),
+            title: String::new(),
+            category: InterviewCategory::Behavioral,
+            scenario: String::new(),
+            opening_question: String::new(),
+            probe_angles: vec![],
+            key_points: vec![],
+            focus_vocabulary: vec![],
+        };
+        assert!(rejected.clone().into_brief().is_none());
+
+        let valid_but_empty = GeneratedInterviewBriefResponse {
+            is_valid: true,
+            opening_question: "   ".into(),
+            ..rejected
+        };
+        assert!(valid_but_empty.into_brief().is_none());
     }
 
     #[tokio::test]

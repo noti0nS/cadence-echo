@@ -157,6 +157,7 @@ fn setup_base(s: &mut AppState) {
     s.active_drill = Some(sample_drill());
     s.drill_queue = vec![sample_drill()];
     s.prompt_chips = crate::prompt_suggestions::deterministic_chips();
+    s.interview_prompt_chips = crate::prompt_suggestions::deterministic_interview_chips();
     s.show_hints = true;
 }
 

@@ -10,7 +10,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 
-use crate::prompt_suggestions::{PromptSuggestion, pick_random_chips};
+use crate::prompt_suggestions::{PromptSuggestion, pick_interview_chips, pick_random_chips};
 use crate::theme::CadenceTokens;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -129,6 +129,7 @@ pub struct PaletteRow {
 #[derive(Debug, Clone)]
 pub enum PaletteAction {
     FocusPromptInput,
+    FocusInterviewPrompt,
     DrillWeakest(String),
     GenerateDrills,
     NextDrill,
@@ -244,6 +245,8 @@ pub struct InterviewSessionView {
     pub turn_index: u8,
     pub is_follow_up: bool,
     pub question_text: String,
+    /// Planned interview title (`InterviewPlanned`); empty before the first plan arrives.
+    pub title: String,
     pub caption_chars: u32,
     pub speaking_elapsed_ms: u32,
     pub live_wpm: Option<u32>,
@@ -264,6 +267,7 @@ impl Default for InterviewSessionView {
             question_text:
                 "Walk me through how you would make a payment webhook consumer idempotent under duplicate deliveries."
                     .to_string(),
+            title: String::new(),
             caption_chars: 99,
             speaking_elapsed_ms: 0,
             live_wpm: None,
@@ -311,6 +315,9 @@ pub struct AppState {
     pub prompt_input: TextEdit,
     pub prompt_chips: Vec<PromptSuggestion>,
     pub prompt_generating: bool,
+    pub interview_prompt_input: TextEdit,
+    pub interview_prompt_chips: Vec<PromptSuggestion>,
+    pub interview_prompt_generating: bool,
 
     // Interview (Flow B)
     pub interview_style: InterviewStyle,
@@ -386,6 +393,9 @@ impl AppState {
             prompt_input: TextEdit::default(),
             prompt_chips: pick_random_chips(4, &[], None),
             prompt_generating: false,
+            interview_prompt_input: TextEdit::default(),
+            interview_prompt_chips: pick_interview_chips(4, &[]),
+            interview_prompt_generating: false,
             interview_style: InterviewStyle::Call,
             interview: InterviewSessionView::default(),
             palette: PaletteState::default(),
@@ -538,6 +548,56 @@ impl AppState {
             _ => None,
         };
         self.prompt_chips = pick_random_chips(4, &exclude, weakest_ipa);
+    }
+
+    pub fn shuffle_interview_chips(&mut self) {
+        let exclude: Vec<String> = self
+            .interview_prompt_chips
+            .iter()
+            .map(|c| c.label.clone())
+            .collect();
+        self.interview_prompt_chips = pick_interview_chips(4, &exclude);
+    }
+
+    /// Interview prompts can be submitted only between questions: before the first answer or
+    /// from the debrief, never mid-answer.
+    pub fn can_describe_interview(&self) -> bool {
+        match self.interview.phase {
+            InterviewPhase::Asking => self.interview.turn_index == 0,
+            InterviewPhase::Debrief => true,
+            InterviewPhase::Answering | InterviewPhase::Thinking => false,
+        }
+    }
+
+    pub fn submit_interview_prompt(&mut self, raw_prompt: String, refresh_chips: bool) {
+        if self.interview_prompt_generating || !self.can_describe_interview() {
+            return;
+        }
+        self.interview_prompt_input.focused = false;
+        self.text_input_focused = false;
+
+        let clean = match domain::validate_practice_prompt(&raw_prompt) {
+            Ok(p) => p,
+            Err(msg) => {
+                self.status = Some(StatusLine {
+                    level: StatusLevel::Warn,
+                    message: msg.to_string(),
+                    action: None,
+                });
+                return;
+            }
+        };
+
+        self.interview_prompt_generating = true;
+        self.status = None;
+        if refresh_chips {
+            self.shuffle_interview_chips();
+        }
+        self.send_cmd(UiCommand::StartCustomInterview {
+            prompt: clean,
+            persona: self.config.interview.persona.clone(),
+            style: self.interview_style,
+        });
     }
 
     pub fn submit_practice_prompt(&mut self, raw_prompt: String, refresh_chips: bool) {
@@ -867,6 +927,38 @@ impl AppState {
                     false
                 }
             }
+            WorkerEvent::InterviewPlanned {
+                title,
+                category,
+                is_custom,
+            } => {
+                self.interview.title = title;
+                self.interview.category = category;
+                if is_custom {
+                    self.interview_prompt_input.clear();
+                }
+                self.interview_prompt_generating = false;
+                self.interview_prompt_input.focused = false;
+                true
+            }
+            WorkerEvent::InterviewPromptRejected { reason } => {
+                self.interview_prompt_generating = false;
+                self.status = Some(StatusLine {
+                    level: StatusLevel::Warn,
+                    message: reason,
+                    action: None,
+                });
+                true
+            }
+            WorkerEvent::InterviewPromptFailed { message } => {
+                self.interview_prompt_generating = false;
+                self.status = Some(StatusLine {
+                    level: StatusLevel::Warn,
+                    message,
+                    action: None,
+                });
+                true
+            }
             WorkerEvent::InterviewerThinking { is_debrief } => {
                 self.interview.phase = InterviewPhase::Thinking;
                 self.interview.is_debrief_thinking = is_debrief;
@@ -1019,6 +1111,14 @@ impl AppState {
             meta: self.interview.category.label().into(),
             shortcut: "N",
             action: PaletteAction::NewInterview,
+        });
+        rows.push(PaletteRow {
+            id: "interview-describe".into(),
+            group: "INTERVIEW",
+            label: "Describe an interview".into(),
+            meta: "role, domain, or scenario".into(),
+            shortcut: "/",
+            action: PaletteAction::FocusInterviewPrompt,
         });
         rows.push(PaletteRow {
             id: "interview-cat".into(),

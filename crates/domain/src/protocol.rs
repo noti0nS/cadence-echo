@@ -143,6 +143,12 @@ pub enum UiCommand {
         persona: String,
         style: InterviewStyle,
     },
+    /// Plans an interview from the user's free-text description (role, domain, scenario…).
+    StartCustomInterview {
+        prompt: String,
+        persona: String,
+        style: InterviewStyle,
+    },
     ReplayQuestion,
     AnswerDone,
     EndInterview,
@@ -251,6 +257,18 @@ pub enum WorkerEvent {
     },
     InterviewerThinking {
         is_debrief: bool,
+    },
+    /// The agent planned the interview; the opening question follows as `InterviewerSpeaking`.
+    InterviewPlanned {
+        title: String,
+        category: InterviewCategory,
+        is_custom: bool,
+    },
+    InterviewPromptRejected {
+        reason: String,
+    },
+    InterviewPromptFailed {
+        message: String,
     },
     InterviewDebriefReady {
         session_id: InterviewSessionId,

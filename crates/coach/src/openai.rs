@@ -6,17 +6,18 @@ use serde_json::{Value, json};
 use crate::prompts::{
     COACH_SYSTEM_PROMPT, DEBRIEF_SYSTEM_PROMPT, PROMPT_DRILL_SYSTEM_PROMPT,
     build_debrief_user_prompt, build_diagnosis_user_prompt, build_drill_generation_user_prompt,
-    build_interview_follow_up_prompt, build_interview_open_prompt,
-    build_interviewer_system_prompt, build_prompt_drill_user_prompt,
+    build_interview_follow_up_prompt, build_interview_plan_prompt,
+    build_interview_planner_system_prompt, build_interviewer_system_prompt,
+    build_prompt_drill_user_prompt,
 };
 use crate::schemas::{
     coach_feedback_schema, generated_drills_schema, generated_prompt_drill_schema,
-    interview_debrief_schema, interviewer_turn_schema,
+    interview_brief_schema, interview_debrief_schema, interviewer_turn_schema,
 };
 use crate::{
     CoachClient, CoachError, DebriefRequest, DrillGenerationRequest, FollowUpRequest,
-    GeneratedDrillsResponse, GeneratedPromptDrillResponse, InterviewOpenRequest,
-    InterviewerAgent, LlmOutput, PromptDrillRequest, ScriptedDiagnosisRequest, TokenUsage,
+    GeneratedDrillsResponse, GeneratedInterviewBriefResponse, GeneratedPromptDrillResponse,
+    InterviewPlanRequest, InterviewerAgent, LlmOutput, PromptDrillRequest, ScriptedDiagnosisRequest, TokenUsage,
 };
 
 pub struct OpenAiAdapter {
@@ -348,11 +349,22 @@ impl CoachClient for OpenAiAdapter {
 
 #[async_trait]
 impl InterviewerAgent for OpenAiAdapter {
-    async fn open(&self, req: &InterviewOpenRequest) -> Result<LlmOutput<InterviewerTurn>, CoachError> {
-        let sys = build_interviewer_system_prompt(&req.persona, &req.learner_profile.target_role);
-        let user = build_interview_open_prompt(req);
-        self.call_structured(&sys, &user, "InterviewerTurn", interviewer_turn_schema(), 0.2)
-            .await
+    async fn plan(
+        &self,
+        req: &InterviewPlanRequest,
+    ) -> Result<LlmOutput<GeneratedInterviewBriefResponse>, CoachError> {
+        let sys =
+            build_interview_planner_system_prompt(&req.persona, &req.learner_profile.target_role);
+        let user = build_interview_plan_prompt(req);
+        // Higher temperature than turn-taking so repeated interviews in a category vary.
+        self.call_structured(
+            &sys,
+            &user,
+            "InterviewBrief",
+            interview_brief_schema(),
+            0.8,
+        )
+        .await
     }
 
     async fn follow_up(

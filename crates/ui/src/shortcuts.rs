@@ -10,6 +10,7 @@ pub fn handle_key(s: &mut AppState, e: &KeyEvent, _tx: &mut Tx) -> bool {
     // Global commands always work even when inputs are focused.
     if e.is_command('k') {
         s.prompt_input.focused = false;
+        s.interview_prompt_input.focused = false;
         if s.overlay == Some(Overlay::Palette) {
             s.overlay = None;
             s.palette.query.focused = false;
@@ -26,6 +27,7 @@ pub fn handle_key(s: &mut AppState, e: &KeyEvent, _tx: &mut Tx) -> bool {
 
     if e.is_command(',') {
         s.prompt_input.focused = false;
+        s.interview_prompt_input.focused = false;
         if s.overlay == Some(Overlay::Settings) {
             s.overlay = None;
             s.text_input_focused = false;
@@ -88,8 +90,12 @@ pub fn handle_key(s: &mut AppState, e: &KeyEvent, _tx: &mut Tx) -> bool {
         }
     }
 
-    if s.overlay.is_none() && s.prompt_input.focused && matches!(e.key, Key::Escape) {
+    if s.overlay.is_none()
+        && (s.prompt_input.focused || s.interview_prompt_input.focused)
+        && matches!(e.key, Key::Escape)
+    {
         s.prompt_input.focused = false;
+        s.interview_prompt_input.focused = false;
         s.text_input_focused = false;
         return true;
     }
@@ -355,6 +361,15 @@ pub fn handle_key(s: &mut AppState, e: &KeyEvent, _tx: &mut Tx) -> bool {
                         }
                     }
                     true
+                }
+                "/" if s.mode == Mode::Interview => {
+                    if !s.interview_prompt_generating && s.can_describe_interview() {
+                        s.interview_prompt_input.focused = true;
+                        s.text_input_focused = true;
+                        true
+                    } else {
+                        false
+                    }
                 }
                 "/" if s.mode == Mode::Practice => {
                     if !s.prompt_generating

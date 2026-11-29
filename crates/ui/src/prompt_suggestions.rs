@@ -113,6 +113,57 @@ const SUGGESTION_POOL: &[(&str, &str)] = &[
     ),
 ];
 
+const INTERVIEW_SUGGESTION_POOL: &[(&str, &str)] = &[
+    (
+        "Fintech payments",
+        "Staff backend interview at a fintech: payment processing, idempotency and retries",
+    ),
+    (
+        "Kafka at scale",
+        "System design interview on an event-driven pipeline with Kafka and exactly-once concerns",
+    ),
+    (
+        "Leading a migration",
+        "Behavioral interview about leading a risky legacy migration across several teams",
+    ),
+    (
+        "Outage postmortem",
+        "Walk through a production outage you owned, from detection to follow-up actions",
+    ),
+    (
+        "Mentoring juniors",
+        "Behavioral interview on mentoring engineers and raising the team's technical bar",
+    ),
+    (
+        "Multi-tenant SaaS",
+        "Design a multi-tenant B2B SaaS backend with data isolation and per-tenant limits",
+    ),
+    (
+        "Disagreeing with a PM",
+        "Behavioral interview about pushing back on a product decision with data",
+    ),
+    (
+        "Caching tradeoffs",
+        "Architecture tradeoffs interview on caching strategy, consistency and invalidation",
+    ),
+    (
+        "Mobile offline sync",
+        "Design offline-first sync for a mobile app with conflict resolution",
+    ),
+    (
+        "ERP integration",
+        "Senior .NET interview on integrating a legacy ERP with modern services via SQL Server",
+    ),
+    (
+        "Rate limiter",
+        "System design interview: build a distributed rate limiter for a public API",
+    ),
+    (
+        "Missed deadline",
+        "Behavioral interview about a project that slipped and how you handled stakeholders",
+    ),
+];
+
 fn random_seed_u64() -> u64 {
     let bytes = *Uuid::new_v4().as_bytes();
     let lo = u64::from_le_bytes(bytes[0..8].try_into().unwrap());
@@ -161,30 +212,46 @@ pub fn pick_random_chips(
     }
 
     let needed = count.saturating_sub(out.len());
-    if needed == 0 {
-        return out;
-    }
+    out.extend(pick_from_pool(SUGGESTION_POOL, needed, exclude_labels));
+    out
+}
 
+/// Picks `count` random interview-description chips, preferring items not in `exclude_labels`.
+pub fn pick_interview_chips(count: usize, exclude_labels: &[String]) -> Vec<PromptSuggestion> {
+    pick_from_pool(INTERVIEW_SUGGESTION_POOL, count, exclude_labels)
+}
+
+fn pick_from_pool(
+    pool: &[(&str, &str)],
+    count: usize,
+    exclude_labels: &[String],
+) -> Vec<PromptSuggestion> {
+    if count == 0 {
+        return Vec::new();
+    }
     let mut seed = random_seed_u64();
-    let mut candidates: Vec<(&str, &str)> = SUGGESTION_POOL
+    let mut candidates: Vec<(&str, &str)> = pool
         .iter()
         .copied()
         .filter(|(label, _)| !exclude_labels.iter().any(|ex| ex == label))
         .collect();
 
-    if candidates.len() < needed {
-        candidates = SUGGESTION_POOL.to_vec();
+    if candidates.len() < count {
+        candidates = pool.to_vec();
     }
 
     let order = shuffle_indices(candidates.len(), &mut seed);
-    for idx in order.into_iter().take(needed) {
-        let (label, prompt) = candidates[idx];
-        out.push(PromptSuggestion {
-            label: label.to_string(),
-            prompt: prompt.to_string(),
-        });
-    }
-    out
+    order
+        .into_iter()
+        .take(count)
+        .map(|idx| {
+            let (label, prompt) = candidates[idx];
+            PromptSuggestion {
+                label: label.to_string(),
+                prompt: prompt.to_string(),
+            }
+        })
+        .collect()
 }
 
 /// Fixed representative chips for deterministic headless `--snap` / `--tree` scenes.
@@ -209,10 +276,37 @@ pub fn deterministic_chips() -> Vec<PromptSuggestion> {
     ]
 }
 
+/// Fixed interview chips for deterministic headless scenes.
+pub fn deterministic_interview_chips() -> Vec<PromptSuggestion> {
+    INTERVIEW_SUGGESTION_POOL
+        .iter()
+        .take(4)
+        .map(|(label, prompt)| PromptSuggestion {
+            label: label.to_string(),
+            prompt: prompt.to_string(),
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn pick_interview_chips_returns_unique_chips_avoiding_exclusions() {
+        let exclude = vec!["Fintech payments".to_string(), "Kafka at scale".to_string()];
+        let chips = pick_interview_chips(4, &exclude);
+        assert_eq!(chips.len(), 4);
+        let labels: HashSet<_> = chips.iter().map(|c| c.label.as_str()).collect();
+        assert_eq!(labels.len(), 4);
+        assert!(chips.iter().all(|c| !exclude.contains(&c.label)));
+        assert!(
+            chips
+                .iter()
+                .all(|c| domain::validate_practice_prompt(&c.prompt).is_ok())
+        );
+    }
 
     #[test]
     fn pick_random_chips_returns_requested_unique_count() {

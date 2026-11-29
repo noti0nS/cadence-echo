@@ -186,3 +186,35 @@ pub fn interview_debrief_schema() -> Value {
         }
     })
 }
+
+pub fn interview_brief_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+            "is_valid",
+            "rejection_reason",
+            "title",
+            "category",
+            "scenario",
+            "opening_question",
+            "probe_angles",
+            "key_points",
+            "focus_vocabulary"
+        ],
+        "properties": {
+            "is_valid": { "type": "boolean" },
+            "rejection_reason": { "type": "string" },
+            "title": { "type": "string" },
+            "category": {
+                "type": "string",
+                "enum": ["system_design", "behavioral", "tradeoffs", "postmortem"]
+            },
+            "scenario": { "type": "string" },
+            "opening_question": { "type": "string" },
+            "probe_angles": { "type": "array", "items": { "type": "string" } },
+            "key_points": { "type": "array", "items": { "type": "string" } },
+            "focus_vocabulary": { "type": "array", "items": { "type": "string" } }
+        }
+    })
+}

@@ -286,6 +286,20 @@ pub struct InterviewerTurn {
     pub intent: InterviewIntent,
 }
 
+/// Hidden plan for a whole interview, generated up front by the interviewer agent.
+/// The candidate only ever hears `opening_question` and the follow-ups; the angles and
+/// key points steer follow-ups and ground the debrief.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct InterviewBrief {
+    pub title: String,
+    pub category: InterviewCategory,
+    pub scenario: String,
+    pub opening_question: String,
+    pub probe_angles: Vec<String>,
+    pub key_points: Vec<String>,
+    pub focus_vocabulary: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct InterviewUpgrade {
     pub original_excerpt: String,

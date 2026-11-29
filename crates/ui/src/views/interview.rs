@@ -3,7 +3,21 @@ use rune::{Color, El, TextStyle, Transition, col, el, row, text};
 use rune_kit::Kit;
 
 use crate::state::{AppState, InterviewPhase, Mode};
+use crate::views::composer::{ComposerSpec, prompt_composer};
 use crate::views::pill_button;
+
+const INTERVIEW_COMPOSER: ComposerSpec = ComposerSpec {
+    ns: "interview",
+    label: "Interview prompt",
+    placeholder: "Describe the interview you want: role, domain, scenario…",
+    max_w: 620.0,
+    input: |st| &st.interview_prompt_input,
+    input_mut: |st| &mut st.interview_prompt_input,
+    chips: |st| &st.interview_prompt_chips,
+    generating: |st| st.interview_prompt_generating,
+    submit: AppState::submit_interview_prompt,
+    shuffle: AppState::shuffle_interview_chips,
+};
 
 pub fn view(s: &AppState, k: &Kit) -> El {
     let t = &s.tokens;
@@ -15,7 +29,13 @@ pub fn view(s: &AppState, k: &Kit) -> El {
             let q_num = iv.turn_index + 1;
             let persona_upper = s.config.interview.persona.to_ascii_uppercase();
             let follow_tag = if iv.is_follow_up { " · FOLLOW-UP" } else { "" };
-            let q_label = format!("INTERVIEWER · {persona_upper} · QUESTION {q_num}{follow_tag}");
+            let title_tag = if iv.title.trim().is_empty() {
+                String::new()
+            } else {
+                format!(" · {}", iv.title.to_ascii_uppercase())
+            };
+            let q_label =
+                format!("INTERVIEWER · {persona_upper}{title_tag} · QUESTION {q_num}{follow_tag}");
 
             let visible_text: String = if is_call {
                 iv.question_text
@@ -263,6 +283,11 @@ pub fn view(s: &AppState, k: &Kit) -> El {
         .w_full()
         .max_w(1000.0)
         .items_center()
+        .gap(20.0)
         .transition(Transition::blur_replace())
         .child(body)
+        .children(
+            s.can_describe_interview()
+                .then(|| prompt_composer(s, k, &INTERVIEW_COMPOSER)),
+        )
 }
