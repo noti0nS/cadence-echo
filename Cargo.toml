@@ -15,7 +15,7 @@ members = [
 [workspace.package]
 edition = "2024"
 version = "0.1.0"
-license = "MIT"
+license = "GPL-3.0-or-later"
 
 # Cargo does not inherit [patch.crates-io] from git dependencies; pin all 8 Rune patches at the exact dev rev.
 [patch.crates-io]
