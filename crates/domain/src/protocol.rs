@@ -97,6 +97,8 @@ pub enum UiCommand {
     // Flow A: Practice
     LoadDrill(DrillId),
     NextDrill,
+    /// Internal: queue coach follow-up drills right after the active drill without switching to them.
+    QueueFollowUpDrills(Vec<Drill>),
     GenerateDrills {
         focus_phonemes: Vec<String>,
         topic: DrillTopic,

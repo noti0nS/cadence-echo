@@ -77,6 +77,11 @@ pub struct OrbState {
     pub rms: Live<f32>,
     pub progress: Live<f32>,
     pub clipped: Live<f32>,
+    /// 1.0 while the pointer is over the sphere, else 0.0 (eased in the compositor).
+    pub hover: Live<f32>,
+    /// Pointer position relative to the orb slot, -1..1 on each axis (0,0 = centre).
+    pub pointer_x: Live<f32>,
+    pub pointer_y: Live<f32>,
     pub result_settled_at: Option<f64>,
 }
 
@@ -88,6 +93,9 @@ impl Default for OrbState {
             rms: Live::new(0.0),
             progress: Live::new(0.0),
             clipped: Live::new(0.0),
+            hover: Live::new(0.0),
+            pointer_x: Live::new(0.0),
+            pointer_y: Live::new(0.0),
             result_settled_at: None,
         }
     }

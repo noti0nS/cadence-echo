@@ -387,6 +387,17 @@ impl EngineCore {
                     }
                 }
             }
+            UiCommand::QueueFollowUpDrills(drills) => {
+                let at = if self.drill_queue.is_empty() {
+                    0
+                } else {
+                    self.active_drill_idx + 1
+                };
+                for (i, d) in drills.into_iter().enumerate() {
+                    self.drill_queue.insert(at + i, d);
+                }
+                self.emit_queue();
+            }
             UiCommand::GenerateDrills {
                 focus_phonemes,
                 topic,
@@ -645,11 +656,12 @@ impl EngineCore {
 
     async fn cmd_play_reference(&mut self, speed: PlaybackSpeed, loop_span: Option<TimeSpanMs>) {
         self.ab_loop_active.store(false, Ordering::Release);
+        // The active drill is the source of truth; the cached reference is only a fallback
+        // (e.g. a promoted rewrite before the queue is refreshed).
         let Some(text) = self
-            .active_ref
-            .as_ref()
-            .map(|r| r.text.clone())
-            .or_else(|| self.active_drill().map(|d| d.target_text.clone()))
+            .active_drill()
+            .map(|d| d.target_text.clone())
+            .or_else(|| self.active_ref.as_ref().map(|r| r.text.clone()))
         else {
             return;
         };
@@ -1341,9 +1353,11 @@ impl EngineCore {
         };
         let emit = Arc::clone(&self.emit);
         let db_path = self.paths.db_path();
+        let cmd_tx = self.cmd_tx.clone();
 
         tokio::spawn(async move {
             if let Ok(out) = client.diagnose_scripted(&req).await {
+                let mut follow_ups = Vec::new();
                 if let Ok(conn) = storage::open_database(&db_path) {
                     let _ = storage::update_attempt_coach_feedback(&conn, attempt_id, &out.value);
                     let _ = storage::record_usage(
@@ -1369,14 +1383,16 @@ impl EngineCore {
                             is_archived: false,
                             created_at: Utc::now(),
                         };
-                        let _ = storage::insert_drill(&conn, &d);
+                        if storage::insert_drill(&conn, &d).is_ok() {
+                            follow_ups.push(d);
+                        }
                     }
-                    if let Ok(q) = storage::list_practice_drills(&conn, 64) {
-                        emit(WorkerEvent::DrillQueueUpdated {
-                            active: q.first().cloned(),
-                            queue: q,
-                        });
-                    }
+                }
+                // Hand the follow-ups to the engine loop instead of emitting a queue update here:
+                // the engine owns the active drill + cached reference, and the learner is still
+                // looking at this attempt's result, so the active drill must not change under them.
+                if !follow_ups.is_empty() {
+                    let _ = cmd_tx.send(UiCommand::QueueFollowUpDrills(follow_ups));
                 }
                 emit(WorkerEvent::CoachFeedbackReady {
                     attempt_id,

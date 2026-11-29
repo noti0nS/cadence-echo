@@ -5405,6 +5405,7 @@ dependencies = [
  "bytemuck",
  "chrono",
  "domain",
+ "naga",
  "rune",
  "rune-fx",
  "rune-kit",

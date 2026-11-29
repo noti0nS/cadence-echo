@@ -1,5 +1,5 @@
 use domain::{InterviewStyle, UiCommand};
-use rune::{Color, El, TextStyle, row, text};
+use rune::{Color, El, Icon, TextStyle, icon, row, text};
 use rune_kit::Kit;
 
 use crate::state::{AppState, Mode, Overlay};
@@ -82,6 +82,7 @@ pub fn view(s: &AppState, k: &Kit) -> El {
                     .color(quota_color),
             )
             .child(ctrl_k_cap(t, k))
+            .child(settings_button(s, k))
     } else {
         let is_call = s.interview_style == InterviewStyle::Call;
         let style_btn = |key: &str, label: &str, active: bool, target_style: InterviewStyle| {
@@ -142,6 +143,7 @@ pub fn view(s: &AppState, k: &Kit) -> El {
             .center_y()
             .child(style_toggle)
             .child(ctrl_k_cap(t, k))
+            .child(settings_button(s, k))
     };
 
     row()
@@ -188,4 +190,45 @@ fn ctrl_k_cap(t: &crate::theme::CadenceTokens, k: &Kit) -> El {
                 .font(TextStyle::new(11.0, 400.0).mono())
                 .color(t.ink_secondary),
         )
+}
+
+static GEAR: Icon = Icon {
+    name: "cadence-gear",
+    view: 16.0,
+    body: r#"<polygon points="12.86,6.83 14.54,7.12 14.54,8.88 12.86,9.17 12.26,10.61 13.25,12.00 12.00,13.25 10.61,12.26 9.17,12.86 8.88,14.54 7.12,14.54 6.83,12.86 5.39,12.26 4.00,13.25 2.75,12.00 3.74,10.61 3.14,9.17 1.46,8.88 1.46,7.12 3.14,6.83 3.74,5.39 2.75,4.00 4.00,2.75 5.39,3.74 6.83,3.14 7.12,1.46 8.88,1.46 9.17,3.14 10.61,3.74 12.00,2.75 13.25,4.00 12.26,5.39" fill="none" stroke="currentColor" stroke-linejoin="round"/><circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor"/>"#,
+};
+
+/// Gear button that opens Settings directly (same toggle as Ctrl ,).
+fn settings_button(s: &AppState, k: &Kit) -> El {
+    let t = &s.tokens;
+    let open = s.overlay == Some(Overlay::Settings);
+    let mut b = row()
+        .key("settings-button")
+        .role("button")
+        .label("Open settings")
+        .focusable(true)
+        .hit()
+        .w(28.0)
+        .h(28.0)
+        .radius(999.0)
+        .center()
+        .hover(k.c.hover)
+        .press(k.c.pressed);
+    if open {
+        b = b.fill(t.surface_2);
+    }
+    b.on_press(|st: &mut AppState| {
+        st.mark_activity();
+        st.prompt_input.focused = false;
+        st.palette.query.focused = false;
+        if st.overlay == Some(Overlay::Settings) {
+            st.overlay = None;
+            st.text_input_focused = false;
+        } else {
+            st.overlay = Some(Overlay::Settings);
+        }
+    })
+    .child(
+        icon(&GEAR, 16.0).color(if open { t.ink_primary } else { t.ink_secondary }),
+    )
 }

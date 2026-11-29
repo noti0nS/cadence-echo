@@ -26,9 +26,11 @@ struct OrbUniforms {
     clipped: f32,
     reduced: f32,
     srgb_blend: f32,
-    _pad0: f32,
-    _pad1: f32,
-    _pad2: f32,
+    hover: f32,
+    spin: f32,
+    agitation: f32,
+    pointer: [f32; 2],
+    _pad: [f32; 2],
 }
 
 struct OrbPipeline {
@@ -135,6 +137,12 @@ pub struct OrbCompositor {
     smoothed_rms: f32,
     last_t: Option<f64>,
     is_animating: bool,
+    // Idle hover interaction (eased): presence, pointer, pointer-speed "agitation", spin offset.
+    smoothed_hover: f32,
+    smoothed_pointer: [f32; 2],
+    prev_pointer: Option<[f32; 2]>,
+    agitation: f32,
+    spin: f32,
 }
 
 impl Default for OrbCompositor {
@@ -146,6 +154,11 @@ impl Default for OrbCompositor {
             smoothed_rms: 0.0,
             last_t: None,
             is_animating: true,
+            smoothed_hover: 0.0,
+            smoothed_pointer: [0.0, 0.0],
+            prev_pointer: None,
+            agitation: 0.0,
+            spin: 0.0,
         }
     }
 }
@@ -217,6 +230,40 @@ impl Compositor<AppState> for OrbCompositor {
             self.smoothed_rms += (eff_rms - self.smoothed_rms) * 0.22;
         }
 
+        // Idle-only hover interaction: the sphere tracks the pointer, swells, spins up, and
+        // ripples from the cursor; fast pointer motion "agitates" it further.
+        let interactive = phase == OrbPhase::Idle && !reduced && !f.rt.state.is_headless_scene;
+        let raw_hover = if interactive {
+            f.rt.state.orb.hover.get().clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let raw_pointer = [
+            f.rt.state.orb.pointer_x.get().clamp(-1.5, 1.5),
+            f.rt.state.orb.pointer_y.get().clamp(-1.5, 1.5),
+        ];
+        let hover_alpha = (dt / 0.22).clamp(0.0, 1.0);
+        self.smoothed_hover += (raw_hover - self.smoothed_hover) * hover_alpha;
+        let ptr_alpha = (dt / 0.09).clamp(0.0, 1.0);
+        self.smoothed_pointer[0] += (raw_pointer[0] - self.smoothed_pointer[0]) * ptr_alpha;
+        self.smoothed_pointer[1] += (raw_pointer[1] - self.smoothed_pointer[1]) * ptr_alpha;
+        let speed = match self.prev_pointer {
+            Some(prev) if dt > 0.0 && raw_hover > 0.0 => {
+                let dx = raw_pointer[0] - prev[0];
+                let dy = raw_pointer[1] - prev[1];
+                (dx * dx + dy * dy).sqrt() / dt
+            }
+            _ => 0.0,
+        };
+        self.prev_pointer = Some(raw_pointer);
+        let agitation_target = (speed * 0.18).clamp(0.0, 1.0) * self.smoothed_hover;
+        let agit_tau = if agitation_target > self.agitation { 0.06 } else { 0.7 };
+        self.agitation += (agitation_target - self.agitation) * (dt / agit_tau).clamp(0.0, 1.0);
+        self.spin += dt * (0.55 * self.smoothed_hover + 1.6 * self.agitation);
+        if self.spin > 10_000.0 {
+            self.spin -= 10_000.0;
+        }
+
         self.is_animating = !reduced
             && !f.rt.state.is_headless_scene
             && (phase != OrbPhase::Provisioning || raw_prog < 1.0);
@@ -244,6 +291,10 @@ impl Compositor<AppState> for OrbCompositor {
         let envelope = self.smoothed_env;
         let rms = self.smoothed_rms;
         let state_u32 = phase as u32;
+        let hover = self.smoothed_hover;
+        let spin = self.spin;
+        let agitation = self.agitation;
+        let pointer = self.smoothed_pointer;
 
         // Pre-populate uniform buffer for the first orb slot before drawing UI pass.
         if let Some(slot) = f.rt.effect_slot(ORB_MARK) {
@@ -262,9 +313,11 @@ impl Compositor<AppState> for OrbCompositor {
                 clipped: raw_clip,
                 reduced: if reduced { 1.0 } else { 0.0 },
                 srgb_blend: if f.ui.srgb_blend() { 1.0 } else { 0.0 },
-                _pad0: 0.0,
-                _pad1: 0.0,
-                _pad2: 0.0,
+                hover,
+                spin,
+                agitation,
+                pointer,
+                _pad: [0.0, 0.0],
             };
             f.queue
                 .write_buffer(&res.uniform_buf, 0, bytemuck::bytes_of(&uniforms));
@@ -298,9 +351,11 @@ impl Compositor<AppState> for OrbCompositor {
                     clipped: raw_clip,
                     reduced: if reduced { 1.0 } else { 0.0 },
                     srgb_blend: if site.srgb_blend { 1.0 } else { 0.0 },
-                    _pad0: 0.0,
-                    _pad1: 0.0,
-                    _pad2: 0.0,
+                    hover,
+                    spin,
+                    agitation,
+                    pointer,
+                    _pad: [0.0, 0.0],
                 };
                 queue.write_buffer(&res.uniform_buf, 0, bytemuck::bytes_of(&uniforms));
             }
@@ -309,5 +364,30 @@ impl Compositor<AppState> for OrbCompositor {
             pass.set_bind_group(0, &res.bind_group, &[]);
             pass.draw(0..6, 0..1);
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn orb_shader_validates_and_uniforms_match() {
+        let module = naga::front::wgsl::parse_str(ORB_WGSL).expect("orb WGSL parses");
+        let info = naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::empty(),
+        )
+        .validate(&module)
+        .expect("orb WGSL validates");
+        drop(info);
+
+        let (_, ty) = module
+            .types
+            .iter()
+            .find(|(_, t)| t.name.as_deref() == Some("OrbUniforms"))
+            .expect("OrbUniforms struct in shader");
+        let size = ty.inner.size(module.to_ctx());
+        assert_eq!(size as usize, std::mem::size_of::<OrbUniforms>());
     }
 }

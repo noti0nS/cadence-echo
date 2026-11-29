@@ -17,9 +17,11 @@ struct OrbUniforms {
     clipped: f32,         // 1.0 when mic peak > -1.0 dBFS else 0.0
     reduced: f32,         // 1.0 when reduced motion active else 0.0
     srgb_blend: f32,      // 1.0 when Renderer::srgb_blend() is true, 0.0 for linear target
-    _pad0: f32,
-    _pad1: f32,
-    _pad2: f32,
+    hover: f32,           // eased 0..1 pointer presence over the orb (idle state only)
+    spin: f32,            // accumulated extra rotation (radians) from hover/agitation
+    agitation: f32,       // eased 0..1 pointer speed while hovering
+    pointer: vec2<f32>,   // pointer in slot space, -1..1 (0,0 = centre)
+    _pad: vec2<f32>,
 };
 
 @group(0) @binding(0) var<uniform> u: OrbUniforms;
@@ -56,17 +58,28 @@ fn vs_main(@builtin(vertex_index) idx: u32) -> VsOut {
     return out;
 }
 
+// Pointer projected onto the sphere's unit disc (sphere radius is 0.40 of the slot, half-slot 0.50).
+fn pointer_on_sphere() -> vec2<f32> {
+    let p = u.pointer * 1.25;
+    let l = length(p);
+    return select(p, p / max(l, 1e-4), l > 1.0);
+}
+
 fn tone_at(n2: vec2<f32>) -> f32 {
     let rr = dot(n2, n2);
     if (rr > 1.0) {
         return 0.0;
     }
     let n = vec3<f32>(n2, sqrt(1.0 - rr));
-    let half_v = normalize(LIGHT + vec3<f32>(0.0, 0.0, 1.0));
-    let lam = max(0.0, dot(n, LIGHT));
+    let hv = u.hover;
+    let pn = pointer_on_sphere();
+    // Hover: the key light swings toward the cursor so the highlight follows it.
+    let light = normalize(mix(LIGHT, vec3<f32>(pn.x, pn.y, 0.70), hv * 0.85));
+    let half_v = normalize(light + vec3<f32>(0.0, 0.0, 1.0));
+    let lam = max(0.0, dot(n, light));
     let spec = pow(max(0.0, dot(n, half_v)), 28.0);
 
-    let rot = u.time * 0.22;
+    let rot = u.time * 0.22 + u.spin;
     let cr = cos(rot);
     let sr = sin(rot);
     let rx = n.x * cr + n.z * sr;
@@ -83,6 +96,13 @@ fn tone_at(n2: vec2<f32>) -> f32 {
         t += ripple * u.envelope * u.energy * 0.75;
     } else {
         t *= 0.85 + 0.55 * u.energy;
+    }
+    if (hv > 0.001) {
+        // Dots swell under the cursor, and soft rings ripple outward from it.
+        let dd = length(n2 - pn);
+        let bump = exp(-dd * dd * 9.0);
+        let ring = max(0.0, sin(dd * 16.0 - u.time * 6.0)) * max(0.0, 1.0 - dd * 0.7);
+        t += hv * (0.30 * bump + ring * (0.10 + 0.35 * u.agitation));
     }
     if (u.state == 2u) {
         t += 0.35 * u.rms * max(0.0, n.y) * u.energy;
@@ -121,14 +141,16 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         1.0,
         u.reduced > 0.5
     );
-    let radius_px = size_px * 0.40 * breathe;
+    // Hover: gentle swell, plus a quick wobble when the pointer moves fast.
+    let swell = 1.0 + 0.035 * u.hover + 0.015 * u.agitation * sin(u.time * 18.0);
+    let radius_px = size_px * 0.40 * breathe * swell;
     let px = in.local_px;
 
     // 1. Subtle radial halo behind the sphere (upper-left bias).
     let halo_center = vec2<f32>(-0.12, -0.16) * size_px;
     let halo_d = length(px - halo_center) / (size_px * 0.45);
     let halo_a = clamp(1.0 - halo_d, 0.0, 1.0);
-    let halo_col = vec4<f32>(1.0, 1.0, 1.0, 1.0) * (halo_a * halo_a * 0.055);
+    let halo_col = vec4<f32>(1.0, 1.0, 1.0, 1.0) * (halo_a * halo_a * 0.055 * (1.0 + 0.9 * u.hover));
     var acc = halo_col;
 
     // 2. Elliptical contact shadow beneath the sphere.

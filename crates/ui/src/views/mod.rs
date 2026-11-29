@@ -116,7 +116,23 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                 .w(orb_size)
                 .h(orb_size)
                 .effect(ORB_MARK)
-                .effect_bleed(40.0),
+                .effect_bleed(40.0)
+                .on_pointer_move_local(|st: &mut AppState, p, tx| {
+                    let nx = if p.w > 0.0 { (p.x / p.w - 0.5) * 2.0 } else { 0.0 };
+                    let ny = if p.h > 0.0 { (p.y / p.h - 0.5) * 2.0 } else { 0.0 };
+                    st.orb.pointer_x.set(nx);
+                    st.orb.pointer_y.set(ny);
+                    // The sphere spans ~80% of the slot; count a small margin around it as "over".
+                    let over = (nx * nx + ny * ny).sqrt() <= 0.92;
+                    st.orb.hover.set(if over { 1.0 } else { 0.0 });
+                    tx.live_only();
+                })
+                .on_hover_change(|st: &mut AppState, inside, tx| {
+                    if !inside {
+                        st.orb.hover.set(0.0);
+                    }
+                    tx.live_only();
+                }),
         );
 
     let mut stage = col().key("stage").w_full().grow(1.0).items_center();
