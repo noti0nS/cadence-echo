@@ -85,7 +85,7 @@ pub fn view(s: &AppState, k: &Kit) -> El {
         .control(
             TextInput::new(&s.settings.coach_model)
                 .label("Coach Model")
-                .placeholder("gpt-4o-mini / gemini-2.5-flash")
+                .placeholder(domain::DEFAULT_COACH_MODEL)
                 .width(None)
                 .on_edit(|st: &mut AppState| &mut st.settings.coach_model)
                 .on_focus_change(|st: &mut AppState, f, _| st.text_input_focused = f)

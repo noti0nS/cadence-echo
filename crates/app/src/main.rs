@@ -1,6 +1,6 @@
 use audio::WasapiAudioBackend;
 use domain::{AppPaths, AudioBackend, UiCommand};
-use rune::{App, AppSpec, CloseResponse, Waker};
+use rune::{App, AppSpec, CloseResponse, ColorScheme, Titlebar, Waker};
 use std::sync::{Arc, OnceLock};
 use tracing_subscriber::EnvFilter;
 use ui::{AppState, FAMILIES, FONTS, OrbCompositor, SCENES, on_key, poll, view};
@@ -142,6 +142,8 @@ fn main() {
     };
 
     App::new(spec)
+        .color_scheme(ColorScheme::Dark)
+        .titlebar(Titlebar::new(36.0))
         .compositor(OrbCompositor::default())
         .on_close_request(|_s, _tx| {
             if let Some(eng) = LIVE_ENGINE.get() {

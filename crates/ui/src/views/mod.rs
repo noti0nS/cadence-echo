@@ -82,6 +82,8 @@ pub fn pill_button(
 
 pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let t = &s.tokens;
+    cx.caption_color(t.ink_body);
+    let titlebar_h = cx.chrome_insets().height;
     let k = t.build_kit();
     let (lt_720, lt_820) = cx
         .layout_with("cadence-root", |r| (r[3] < 720.0, r[3] < 820.0))
@@ -132,6 +134,14 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             Mode::Interview => interview::view(s, &k),
         };
         let hints = hint_row(s);
+        if titlebar_h > 0.0 {
+            stage = stage.child(
+                el().key("window-titlebar")
+                    .w_full()
+                    .h(titlebar_h)
+                    .window_drag(),
+            );
+        }
         stage = stage
             .child(top)
             .child(el().h(if lt_820 { 4.0 } else { 8.0 }))
@@ -152,6 +162,15 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             [(0.0, t.bg_glow), (0.72, t.bg_canvas)],
         )
         .child(stage);
+
+    if s.overlay == Some(Overlay::Provisioning) && titlebar_h > 0.0 {
+        root = root.child(
+            el().key("window-titlebar")
+                .pin(Some(0.0), Some(0.0), Some(0.0), None)
+                .h(titlebar_h)
+                .window_drag(),
+        );
+    }
 
     if let Some(overlay) = s.overlay {
         let overlay_el = match overlay {

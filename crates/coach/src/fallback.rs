@@ -123,7 +123,7 @@ mod tests {
         .to_string();
 
         let base = spawn_mock_llm(openai_resp).await;
-        let adapter = OpenAiAdapter::new("test-key".into(), "gpt-4o-mini".into(), Some(base));
+        let adapter = OpenAiAdapter::new("test-key".into(), domain::DEFAULT_COACH_MODEL.into(), Some(base));
         let req = ScriptedDiagnosisRequest {
             mode: "scripted".into(),
             learner_profile: LearnerProfileInput {
@@ -161,7 +161,7 @@ mod tests {
         })
         .to_string();
         let base = spawn_mock_llm(openai_resp).await;
-        let adapter = OpenAiAdapter::new("test-key".into(), "gpt-4o-mini".into(), Some(base));
+        let adapter = OpenAiAdapter::new("test-key".into(), domain::DEFAULT_COACH_MODEL.into(), Some(base));
 
         let open = adapter
             .open(&InterviewOpenRequest {
@@ -215,7 +215,7 @@ mod tests {
         .to_string();
 
         let base = spawn_mock_llm(openai_valid).await;
-        let adapter = OpenAiAdapter::new("test-key".into(), "gpt-4o-mini".into(), Some(base));
+        let adapter = OpenAiAdapter::new("test-key".into(), domain::DEFAULT_COACH_MODEL.into(), Some(base));
         let req = crate::PromptDrillRequest {
             learner_profile: LearnerProfileInput {
                 native_language: "pt-BR".into(),
@@ -248,7 +248,7 @@ mod tests {
 
         let base_rej = spawn_mock_llm(openai_rejected).await;
         let adapter_rej =
-            OpenAiAdapter::new("test-key".into(), "gpt-4o-mini".into(), Some(base_rej));
+            OpenAiAdapter::new("test-key".into(), domain::DEFAULT_COACH_MODEL.into(), Some(base_rej));
         let out_rej = adapter_rej
             .generate_sentence_from_prompt(&req)
             .await

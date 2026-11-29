@@ -195,6 +195,9 @@ fn build_status_zone(s: &AppState, k: &Kit) -> El {
         if s.practice_phase != PracticePhase::Speaking {
             let mut box_el = col().gap(14.0).items_center().child(
                 text(st_line.message.clone())
+                    .max_w(720.0)
+                    .wrap()
+                    .align(rune::Align::Center)
                     .font(TextStyle::new(15.0, 400.0))
                     .color(t.ink_secondary),
             );
@@ -245,6 +248,9 @@ fn build_status_zone(s: &AppState, k: &Kit) -> El {
                     .items_center()
                     .child(
                         text(st_line.message.clone())
+                            .max_w(720.0)
+                            .wrap()
+                            .align(rune::Align::Center)
                             .font(TextStyle::new(14.0, 400.0))
                             .color(t.ink_tertiary),
                     )

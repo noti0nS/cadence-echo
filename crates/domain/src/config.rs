@@ -125,6 +125,8 @@ impl Default for AzureConfig {
     }
 }
 
+pub const DEFAULT_COACH_MODEL: &str = "gpt-6-luna";
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct CoachConfig {
@@ -138,7 +140,7 @@ impl Default for CoachConfig {
     fn default() -> Self {
         Self {
             provider: CoachProvider::Openai,
-            model: "gpt-4o-mini".to_string(),
+            model: DEFAULT_COACH_MODEL.to_string(),
             api_key: String::new(),
             base_url: Some("https://api.openai.com/v1".to_string()),
         }
@@ -258,7 +260,7 @@ impl AppConfig {
         }
         match self.coach.provider {
             CoachProvider::Gemini => "gemini-2.5-flash",
-            CoachProvider::Openai => "gpt-4o-mini",
+            CoachProvider::Openai => DEFAULT_COACH_MODEL,
         }
     }
 
