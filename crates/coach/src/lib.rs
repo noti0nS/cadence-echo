@@ -12,8 +12,8 @@ pub use schemas::*;
 
 use async_trait::async_trait;
 use domain::{
-    AppConfig, CoachFeedback, CoachProvider, DrillTopic, InterviewCategory, InterviewDebrief,
-    InterviewTurnRecord, InterviewerTurn,
+    AppConfig, CoachFeedback, DrillTopic, InterviewCategory, InterviewDebrief, InterviewTurnRecord,
+    InterviewerTurn,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -190,11 +190,8 @@ pub fn build_coach_adapter(cfg: &AppConfig) -> Option<Arc<dyn CoachClient>> {
     }
     let model = cfg.effective_coach_model().to_string();
     let key = cfg.coach.api_key.clone();
-    let base_url = cfg.coach.base_url.clone();
-    match cfg.coach.provider {
-        CoachProvider::Openai => Some(Arc::new(OpenAiAdapter::new(key, model, base_url))),
-        CoachProvider::Gemini => Some(Arc::new(GeminiAdapter::new(key, model, base_url))),
-    }
+    let base_url = Some(cfg.effective_coach_base_url().to_string());
+    Some(Arc::new(OpenAiAdapter::new(key, model, base_url)))
 }
 
 pub fn build_interviewer_adapter(cfg: &AppConfig) -> Option<Arc<dyn InterviewerAgent>> {
@@ -203,9 +200,6 @@ pub fn build_interviewer_adapter(cfg: &AppConfig) -> Option<Arc<dyn InterviewerA
     }
     let model = cfg.effective_coach_model().to_string();
     let key = cfg.coach.api_key.clone();
-    let base_url = cfg.coach.base_url.clone();
-    match cfg.coach.provider {
-        CoachProvider::Openai => Some(Arc::new(OpenAiAdapter::new(key, model, base_url))),
-        CoachProvider::Gemini => Some(Arc::new(GeminiAdapter::new(key, model, base_url))),
-    }
+    let base_url = Some(cfg.effective_coach_base_url().to_string());
+    Some(Arc::new(OpenAiAdapter::new(key, model, base_url)))
 }

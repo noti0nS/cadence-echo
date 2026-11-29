@@ -1,4 +1,4 @@
-use domain::{CoachProvider, InterviewStyle, PlaybackSpeed, RecordMode, UiCommand};
+use domain::{InterviewStyle, PlaybackSpeed, RecordMode, UiCommand};
 use rune::{Color, El, ScrollSpec, TextStyle, col, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, Field, Kit, Select, SelectAppearance, Switch, TextInput};
 
@@ -67,37 +67,16 @@ pub fn view(s: &AppState, k: &Kit) -> El {
         )
         .build(k);
 
-    let coach_providers = ["Gemini", "OpenAI"];
-    let cur_provider = match s.settings.provider {
-        CoachProvider::Gemini => "Gemini",
-        CoachProvider::Openai => "OpenAI",
-    };
-    let provider_select = Field::new()
-        .label("Coach LLM Provider")
+    let base_url_field = Field::new()
+        .label("Coach Base URL (OpenAI-compatible)")
         .control(
-            Select::new("settings-provider", &coach_providers)
-                .label("Coach LLM Provider")
-                .appearance(SelectAppearance::Field)
-                .fill()
-                .current(Some(cur_provider))
-                .open(s.settings.open_select == Some("provider"))
-                .on_toggle(|st: &mut AppState| {
-                    st.settings.open_select = if st.settings.open_select == Some("provider") {
-                        None
-                    } else {
-                        Some("provider")
-                    };
-                })
-                .on_close(|st: &mut AppState| st.settings.open_select = None)
-                .on_choose(|st: &mut AppState, v: &str, _| {
-                    st.settings.provider = if v == "OpenAI" {
-                        CoachProvider::Openai
-                    } else {
-                        CoachProvider::Gemini
-                    };
-                    st.settings.open_select = None;
-                })
-                .build(k, &mut layer),
+            TextInput::new(&s.settings.coach_base_url)
+                .label("Coach Base URL")
+                .placeholder("https://api.openai.com/v1")
+                .width(None)
+                .on_edit(|st: &mut AppState| &mut st.settings.coach_base_url)
+                .on_focus_change(|st: &mut AppState, f, _| st.text_input_focused = f)
+                .build(k),
         )
         .build(k);
 
@@ -106,7 +85,7 @@ pub fn view(s: &AppState, k: &Kit) -> El {
         .control(
             TextInput::new(&s.settings.coach_model)
                 .label("Coach Model")
-                .placeholder("gemini-3.8-flash / gpt-4o-mini")
+                .placeholder("gpt-4o-mini / gemini-2.5-flash")
                 .width(None)
                 .on_edit(|st: &mut AppState| &mut st.settings.coach_model)
                 .on_focus_change(|st: &mut AppState, f, _| st.text_input_focused = f)
@@ -329,15 +308,39 @@ pub fn view(s: &AppState, k: &Kit) -> El {
         .gap(18.0)
         .pr(8.0)
         .child(section_label("KEYS", t))
-        .child(row().w_full().gap(16.0).child(azure_key.grow(2.0)).child(azure_region.grow(1.0)))
-        .child(row().w_full().gap(16.0).child(provider_select.grow(1.0)).child(coach_model.grow(1.0)))
-        .child(coach_key)
+        .child(
+            row()
+                .w_full()
+                .gap(16.0)
+                .child(azure_key.w(0.0).min_w(0.0).grow(2.0))
+                .child(azure_region.w(0.0).min_w(0.0).grow(1.0)),
+        )
+        .child(
+            row()
+                .w_full()
+                .gap(16.0)
+                .child(base_url_field.w(0.0).min_w(0.0).grow(1.5))
+                .child(coach_model.w(0.0).min_w(0.0).grow(1.0)),
+        )
+        .child(coach_key.w_full().min_w(0.0))
         .child(section_label("AUDIO & VOICE", t))
         .child(input_select)
-        .child(row().w_full().gap(16.0).child(voice_select.grow(1.0)).child(speed_select.grow(1.0)))
+        .child(
+            row()
+                .w_full()
+                .gap(16.0)
+                .child(voice_select.w(0.0).min_w(0.0).grow(1.0))
+                .child(speed_select.w(0.0).min_w(0.0).grow(1.0)),
+        )
         .child(rec_select)
         .child(section_label("INTERVIEW & QUOTA", t))
-        .child(row().w_full().gap(16.0).child(persona_field.grow(1.0)).child(role_field.grow(1.0)))
+        .child(
+            row()
+                .w_full()
+                .gap(16.0)
+                .child(persona_field.w(0.0).min_w(0.0).grow(1.0))
+                .child(role_field.w(0.0).min_w(0.0).grow(1.0)),
+        )
         .child(quota_field)
         .child(paid_switch)
         .child(section_label("TECH LEXICON", t))

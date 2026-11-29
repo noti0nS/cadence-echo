@@ -35,8 +35,8 @@ impl AppPaths {
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum CoachProvider {
-    Openai,
     #[default]
+    Openai,
     Gemini,
 }
 
@@ -137,10 +137,10 @@ pub struct CoachConfig {
 impl Default for CoachConfig {
     fn default() -> Self {
         Self {
-            provider: CoachProvider::Gemini,
-            model: "gemini-3.8-flash".to_string(),
+            provider: CoachProvider::Openai,
+            model: "gpt-4o-mini".to_string(),
             api_key: String::new(),
-            base_url: None,
+            base_url: Some("https://api.openai.com/v1".to_string()),
         }
     }
 }
@@ -257,8 +257,21 @@ impl AppConfig {
             return self.coach.model.trim();
         }
         match self.coach.provider {
-            CoachProvider::Gemini => "gemini-3.8-flash",
+            CoachProvider::Gemini => "gemini-2.5-flash",
             CoachProvider::Openai => "gpt-4o-mini",
+        }
+    }
+
+    pub fn effective_coach_base_url(&self) -> &str {
+        if let Some(url) = &self.coach.base_url {
+            let trimmed = url.trim();
+            if !trimmed.is_empty() {
+                return trimmed;
+            }
+        }
+        match self.coach.provider {
+            CoachProvider::Gemini => "https://generativelanguage.googleapis.com/v1beta/openai",
+            CoachProvider::Openai => "https://api.openai.com/v1",
         }
     }
 

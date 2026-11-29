@@ -26,6 +26,17 @@ pub struct OpenAiAdapter {
     base_url: String,
 }
 
+fn chat_completions_url(base_url: &str) -> String {
+    let b = base_url.trim().trim_end_matches('/');
+    if b.ends_with("/chat/completions") {
+        b.to_string()
+    } else if b.ends_with("/v1") || b.ends_with("/openai") {
+        format!("{b}/chat/completions")
+    } else {
+        format!("{b}/v1/chat/completions")
+    }
+}
+
 impl OpenAiAdapter {
     pub fn new(api_key: String, model: String, base_url: Option<String>) -> Self {
         Self {
@@ -37,7 +48,7 @@ impl OpenAiAdapter {
                 model
             },
             base_url: base_url
-                .unwrap_or_else(|| "https://api.openai.com".to_string())
+                .unwrap_or_else(|| "https://api.openai.com/v1".to_string())
                 .trim_end_matches('/')
                 .to_string(),
         }
@@ -53,7 +64,7 @@ impl OpenAiAdapter {
         if self.api_key.trim().is_empty() {
             return Err(CoachError::MissingKey);
         }
-        let url = format!("{}/v1/chat/completions", self.base_url);
+        let url = chat_completions_url(&self.base_url);
         let body = json!({
             "model": self.model,
             "temperature": 0.2,

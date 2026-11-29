@@ -148,7 +148,7 @@ pub struct SettingsForm {
     pub azure_region: TextEdit,
     pub coach_key: TextEdit,
     pub coach_model: TextEdit,
-    pub provider: CoachProvider,
+    pub coach_base_url: TextEdit,
     pub voice_id: String,
     pub default_speed: PlaybackSpeed,
     pub record_mode: RecordMode,
@@ -166,6 +166,7 @@ impl SettingsForm {
         let azure_region = TextEdit::new(&cfg.azure.region);
         let coach_key = TextEdit::new(&cfg.coach.api_key);
         let coach_model = TextEdit::new(&cfg.coach.model);
+        let coach_base_url = TextEdit::new(cfg.effective_coach_base_url());
         let interview_persona = TextEdit::new(&cfg.interview.persona);
         let target_role = TextEdit::new(&cfg.profile.target_role);
         let monthly_limit_mins = TextEdit::new((cfg.quota.monthly_limit_seconds / 60).to_string());
@@ -175,7 +176,7 @@ impl SettingsForm {
             azure_region,
             coach_key,
             coach_model,
-            provider: cfg.coach.provider,
+            coach_base_url,
             voice_id: cfg.tts.voice_id.clone(),
             default_speed: cfg.tts.default_speed,
             record_mode: cfg.audio.record_mode,
@@ -197,7 +198,13 @@ impl SettingsForm {
             self.azure_region.text.trim().to_string()
         };
         out.coach.api_key = self.coach_key.text.trim().to_string();
-        out.coach.provider = self.provider;
+        out.coach.provider = CoachProvider::Openai;
+        let base_url = self.coach_base_url.text.trim();
+        out.coach.base_url = Some(if base_url.is_empty() {
+            "https://api.openai.com/v1".into()
+        } else {
+            base_url.to_string()
+        });
         out.coach.model = self.coach_model.text.trim().to_string();
         out.tts.voice_id = self.voice_id.clone();
         out.tts.default_speed = self.default_speed;
