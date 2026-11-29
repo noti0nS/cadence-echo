@@ -23,11 +23,13 @@ pub struct AzureNBestItem {
     pub lexical: String,
     #[serde(rename = "PronunciationAssessment")]
     pub pronunciation_assessment: Option<AzureOverallAssessment>,
+    #[serde(flatten, default)]
+    pub flat_assessment: AzureOverallAssessment,
     #[serde(rename = "Words", default)]
     pub words: Vec<AzureWordItem>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 pub struct AzureOverallAssessment {
     #[serde(rename = "AccuracyScore")]
     pub accuracy_score: Option<f32>,
@@ -51,6 +53,10 @@ pub struct AzureWordItem {
     pub duration_ticks: u64,
     #[serde(rename = "PronunciationAssessment")]
     pub pronunciation_assessment: Option<AzureWordAssessment>,
+    #[serde(rename = "AccuracyScore")]
+    pub flat_accuracy_score: Option<f32>,
+    #[serde(rename = "ErrorType")]
+    pub flat_error_type: Option<String>,
     #[serde(rename = "Phonemes", default)]
     pub phonemes: Vec<AzurePhonemeItem>,
 }
@@ -73,6 +79,10 @@ pub struct AzurePhonemeItem {
     pub duration_ticks: u64,
     #[serde(rename = "PronunciationAssessment")]
     pub pronunciation_assessment: Option<AzurePhonemeAssessment>,
+    #[serde(rename = "AccuracyScore")]
+    pub flat_accuracy_score: Option<f32>,
+    #[serde(rename = "NBestPhonemes", default)]
+    pub flat_nbest_phonemes: Vec<AzureNBestPhonemeItem>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -130,11 +140,21 @@ pub fn map_single_response(
     Ok(AssessmentResult {
         recognized_text,
         audio_duration_ms,
-        accuracy_score: overall.and_then(|o| o.accuracy_score),
-        fluency_score: overall.and_then(|o| o.fluency_score),
-        completeness_score: overall.and_then(|o| o.completeness_score),
-        prosody_score: overall.and_then(|o| o.prosody_score),
-        pronunciation_score: overall.and_then(|o| o.pron_score),
+        accuracy_score: overall
+            .and_then(|o| o.accuracy_score)
+            .or(best.flat_assessment.accuracy_score),
+        fluency_score: overall
+            .and_then(|o| o.fluency_score)
+            .or(best.flat_assessment.fluency_score),
+        completeness_score: overall
+            .and_then(|o| o.completeness_score)
+            .or(best.flat_assessment.completeness_score),
+        prosody_score: overall
+            .and_then(|o| o.prosody_score)
+            .or(best.flat_assessment.prosody_score),
+        pronunciation_score: overall
+            .and_then(|o| o.pron_score)
+            .or(best.flat_assessment.pron_score),
         speaking_rate_wpm: wpm,
         pause_count,
         filler_count,
@@ -184,23 +204,22 @@ pub fn aggregate_ws_segments(
         }
 
         let seg_dur = (ticks_to_ms(seg.duration_ticks).max(1)) as f64;
-        if let Some(o) = &best.pronunciation_assessment {
-            if let Some(v) = o.accuracy_score {
-                acc_weighted += v as f64 * seg_dur;
-                acc_w += seg_dur;
-            }
-            if let Some(v) = o.fluency_score {
-                flu_weighted += v as f64 * seg_dur;
-                flu_w += seg_dur;
-            }
-            if let Some(v) = o.prosody_score {
-                pro_weighted += v as f64 * seg_dur;
-                pro_w += seg_dur;
-            }
-            if let Some(v) = o.pron_score {
-                pron_weighted += v as f64 * seg_dur;
-                pron_w += seg_dur;
-            }
+        let o = best.pronunciation_assessment.as_ref();
+        if let Some(v) = o.and_then(|x| x.accuracy_score).or(best.flat_assessment.accuracy_score) {
+            acc_weighted += v as f64 * seg_dur;
+            acc_w += seg_dur;
+        }
+        if let Some(v) = o.and_then(|x| x.fluency_score).or(best.flat_assessment.fluency_score) {
+            flu_weighted += v as f64 * seg_dur;
+            flu_w += seg_dur;
+        }
+        if let Some(v) = o.and_then(|x| x.prosody_score).or(best.flat_assessment.prosody_score) {
+            pro_weighted += v as f64 * seg_dur;
+            pro_w += seg_dur;
+        }
+        if let Some(v) = o.and_then(|x| x.pron_score).or(best.flat_assessment.pron_score) {
+            pron_weighted += v as f64 * seg_dur;
+            pron_w += seg_dur;
         }
 
         let mapped = map_words(&best.words, all_words.len());
@@ -244,36 +263,44 @@ fn map_words(items: &[AzureWordItem], base_idx: usize) -> Vec<WordScore> {
                 .iter()
                 .map(|p| {
                     let pa = p.pronunciation_assessment.as_ref();
+                    let nbest_src = pa
+                        .map(|a| a.nbest_phonemes.as_slice())
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or(p.flat_nbest_phonemes.as_slice());
                     PhonemeScore {
                         phoneme: p.phoneme.clone(),
-                        accuracy_score: pa.map(|a| a.accuracy_score).unwrap_or(0.0),
+                        accuracy_score: pa
+                            .map(|a| a.accuracy_score)
+                            .or(p.flat_accuracy_score)
+                            .unwrap_or(0.0),
                         offset_ms: ticks_to_ms(p.offset_ticks),
                         duration_ms: ticks_to_ms(p.duration_ticks),
-                        nbest: pa
-                            .map(|a| {
-                                a.nbest_phonemes
-                                    .iter()
-                                    .map(|nb| NBestPhoneme {
-                                        phoneme: nb.phoneme.clone(),
-                                        score: nb.score,
-                                    })
-                                    .collect()
+                        nbest: nbest_src
+                            .iter()
+                            .map(|nb| NBestPhoneme {
+                                phoneme: nb.phoneme.clone(),
+                                score: nb.score,
                             })
-                            .unwrap_or_default(),
+                            .collect(),
                     }
                 })
                 .collect();
 
             let ipa_display: String = phonemes.iter().map(|p| p.phoneme.as_str()).collect();
             let wa = w.pronunciation_assessment.as_ref();
+            let err_str = wa
+                .map(|a| a.error_type.as_str())
+                .or(w.flat_error_type.as_deref())
+                .unwrap_or("None");
             WordScore {
                 word_index: base_idx + i,
                 word: w.word.clone(),
                 ipa_display,
-                accuracy_score: wa.map(|a| a.accuracy_score).unwrap_or(0.0),
-                error_type: wa
-                    .map(|a| WordErrorType::from_azure(&a.error_type))
-                    .unwrap_or(WordErrorType::None),
+                accuracy_score: wa
+                    .map(|a| a.accuracy_score)
+                    .or(w.flat_accuracy_score)
+                    .unwrap_or(0.0),
+                error_type: WordErrorType::from_azure(err_str),
                 offset_ms: ticks_to_ms(w.offset_ticks),
                 duration_ms: ticks_to_ms(w.duration_ticks),
                 phonemes,

@@ -88,4 +88,32 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn long_practice_sentence_wraps_within_viewport() {
+        let env = Env {
+            system_dark: true,
+            scale: 1.0,
+        };
+        let mut st = AppState::new();
+        (SCENES[0].1)(&mut st);
+        if let Some(drill) = st.active_drill.as_mut() {
+            drill.target_text = "Hey team, while we wait for the rest of the group, I hear the weather is finally nice today and we should review the deployment checklist.".into();
+        }
+        let mut rt = Runtime::new(st, view, (960.0, 720.0), env);
+        rt.frame(0.0);
+        let (rect, _opacity) = rt
+            .presented("sentence-words")
+            .expect("sentence-words should be presented");
+        assert!(
+            rect[2] <= 960.0,
+            "sentence-words width ({}) must fit inside 960px viewport",
+            rect[2]
+        );
+        assert!(
+            rect[3] > 60.0,
+            "sentence-words height ({}) should wrap onto multiple lines",
+            rect[3]
+        );
+    }
 }

@@ -1,4 +1,4 @@
-use domain::{PlaybackSpeed, SessionMode, StatusAction, UiCommand};
+use domain::{PlaybackSpeed, SessionMode, StatusAction, UiCommand, WordErrorType};
 use rune::{Beat, Color, El, Sequence, TextStyle, Transition, col, el, row, text};
 use rune_kit::{Kit, RollingText, TextInput};
 
@@ -6,15 +6,24 @@ use crate::state::{AppState, PracticePhase};
 use crate::views::pill_button;
 
 pub fn view(s: &AppState, k: &Kit) -> El {
+    let weak_coral = Color::p3(0.97, 0.44, 0.44);
+    let weak_amber = Color::p3(0.96, 0.72, 0.26);
     let t = &s.tokens;
     let words = s.sentence_words();
+    let sentence_font = if words.len() > 26 {
+        TextStyle::new(22.0, 300.0).tracking(-0.22).lh(31.0)
+    } else if words.len() > 14 {
+        TextStyle::new(26.0, 300.0).tracking(-0.26).lh(36.0)
+    } else {
+        t.sentence_style()
+    };
 
     let mut word_row = row()
         .key("sentence-words")
         .w_full()
         .max_w(1160.0)
         .px(32.0)
-        .wrap()
+        .flex_wrap()
         .justify_center()
         .gap(6.0);
 
@@ -23,7 +32,7 @@ pub fn view(s: &AppState, k: &Kit) -> El {
         let ws = s.word_score_at(idx);
         let is_selected = s.selected_word_idx == Some(idx);
 
-        let (word_color, underline_alpha) = if s.prompt_generating {
+        let (word_color, weak_indicator) = if s.prompt_generating {
             (t.ink_thinking, None)
         } else {
             match s.practice_phase {
@@ -42,8 +51,21 @@ pub fn view(s: &AppState, k: &Kit) -> El {
                 PracticePhase::Result | PracticePhase::WordDetail => {
                     if let Some(score) = ws {
                         if score.is_weak() {
-                            let a = if score.accuracy_score < 75.0 { 0.85 } else { 0.40 };
-                            (t.ink_max, Some(a))
+                            let (accent, alpha, badge) = match score.error_type {
+                                WordErrorType::Omission => (weak_coral, 0.90, "missed".to_string()),
+                                WordErrorType::Insertion => (weak_amber, 0.85, "extra".to_string()),
+                                _ if score.accuracy_score < 75.0 => (
+                                    weak_coral,
+                                    0.90,
+                                    format!("{:.0}", score.accuracy_score),
+                                ),
+                                _ => (
+                                    weak_amber,
+                                    0.75,
+                                    format!("{:.0}", score.accuracy_score),
+                                ),
+                            };
+                            (accent, Some((accent, alpha, badge)))
                         } else {
                             (t.ink_done, None)
                         }
@@ -90,13 +112,11 @@ pub fn view(s: &AppState, k: &Kit) -> El {
             }
         });
 
-        let txt = text(w.clone())
-            .font(t.sentence_style())
-            .color(word_color);
+        let txt = text(w.clone()).font(sentence_font).color(word_color);
         word_col = word_col.child(txt);
 
-        // Halftone motif reused: 3pt circular dots under weak words (never text-decoration).
-        if let Some(alpha) = underline_alpha {
+        // Halftone motif reused: 3pt circular dots + score badge under weak words.
+        if let Some((accent, alpha, badge)) = weak_indicator {
             let dot_count = (w.chars().count().clamp(2, 12) * 3) / 4 + 2;
             let mut dots = row().gap(3.0).center().a11y_hidden();
             for d in 0..dot_count {
@@ -105,7 +125,7 @@ pub fn view(s: &AppState, k: &Kit) -> El {
                         .w(3.0)
                         .h(3.0)
                         .radius(1.5)
-                        .fill(Color::WHITE.alpha(alpha)),
+                        .fill(accent.alpha(alpha)),
                 );
             }
             if !s.is_headless_scene {
@@ -117,7 +137,12 @@ pub fn view(s: &AppState, k: &Kit) -> El {
                 dots = dots.sequence(Sequence::new(DOT_ENTER).delay(delay));
                 weak_order += 1;
             }
-            word_col = word_col.child(dots);
+            word_col = word_col.child(dots).child(
+                text(badge)
+                    .font(TextStyle::new(10.0, 500.0).mono().features("'tnum' 1"))
+                    .color(accent.alpha(0.85))
+                    .a11y_hidden(),
+            );
         } else {
             word_col = word_col.child(el().h(3.0).a11y_hidden());
         }
@@ -358,21 +383,44 @@ fn build_status_zone(s: &AppState, k: &Kit) -> El {
         ),
         PracticePhase::Result => {
             let att = s.active_attempt.as_ref();
-            let score_val = att
-                .and_then(|a| a.result.pronunciation_score.or(a.result.accuracy_score))
-                .unwrap_or(0.0);
+            let is_offline = att.map(|a| a.result.is_offline_only).unwrap_or(false);
+            let score_opt = att.and_then(|a| a.result.pronunciation_score.or(a.result.accuracy_score));
+            let score_val = score_opt.unwrap_or(0.0);
             let score_int = score_val.round() as i64;
-            let delta_str = match att.and_then(|a| a.previous_score) {
-                Some(prev) => {
-                    let diff = (score_val - prev).round() as i64;
-                    if diff >= 0 {
-                        format!("+{diff} SINCE LAST TRY · ONE FIX")
-                    } else {
-                        format!("{diff} SINCE LAST TRY · ONE FIX")
+            let delta_str = if is_offline || score_opt.is_none() {
+                "LOCAL MODE · NO SCORING".to_string()
+            } else {
+                match att.and_then(|a| a.previous_score) {
+                    Some(prev) => {
+                        let diff = (score_val - prev).round() as i64;
+                        if diff >= 0 {
+                            format!("+{diff} SINCE LAST TRY · ONE FIX")
+                        } else {
+                            format!("{diff} SINCE LAST TRY · ONE FIX")
+                        }
                     }
+                    None => "ONE FIX".to_string(),
                 }
-                None => "ONE FIX".to_string(),
             };
+
+            let breakdown_str = att
+                .map(|a| {
+                    let mut parts = Vec::new();
+                    if let Some(v) = a.result.accuracy_score {
+                        parts.push(format!("ACC {:.0}", v));
+                    }
+                    if let Some(v) = a.result.fluency_score {
+                        parts.push(format!("FLU {:.0}", v));
+                    }
+                    if let Some(v) = a.result.completeness_score {
+                        parts.push(format!("COMP {:.0}", v));
+                    }
+                    if let Some(v) = a.result.prosody_score {
+                        parts.push(format!("PROS {:.0}", v));
+                    }
+                    parts.join(" · ")
+                })
+                .unwrap_or_default();
 
             let fix_line = s
                 .primary_fix
@@ -391,26 +439,41 @@ fn build_status_zone(s: &AppState, k: &Kit) -> El {
                 })
                 .unwrap_or_else(|| "word".to_string());
 
-            let score_roll = RollingText::new("practice-score-roll", score_int.to_string())
-                .value(score_int as f64)
-                .font(TextStyle::new(22.0, 500.0).features("'tnum' 1"))
-                .color(t.ink_primary)
-                .build(k);
+            let score_el = if is_offline || score_opt.is_none() {
+                text("—")
+                    .font(TextStyle::new(22.0, 500.0).features("'tnum' 1"))
+                    .color(t.ink_tertiary)
+            } else {
+                RollingText::new("practice-score-roll", score_int.to_string())
+                    .value(score_int as f64)
+                    .font(TextStyle::new(22.0, 500.0).features("'tnum' 1"))
+                    .color(t.ink_primary)
+                    .build(k)
+            };
+
+            let mut score_col = col().gap(4.0).items_center().child(
+                row()
+                    .gap(10.0)
+                    .items_end()
+                    .child(score_el)
+                    .child(
+                        text(delta_str)
+                            .font(t.caption_style())
+                            .color(t.ink_tertiary),
+                    ),
+            );
+            if !breakdown_str.is_empty() {
+                score_col = score_col.child(
+                    text(breakdown_str)
+                        .font(t.caption_style())
+                        .color(t.ink_tertiary),
+                );
+            }
 
             col()
                 .gap(16.0)
                 .items_center()
-                .child(
-                    row()
-                        .gap(10.0)
-                        .items_end()
-                        .child(score_roll)
-                        .child(
-                            text(delta_str)
-                                .font(t.caption_style())
-                                .color(t.ink_tertiary),
-                        ),
-                )
+                .child(score_col)
                 .child(
                     text(fix_line)
                         .key("primary-fix-copy")
@@ -700,7 +763,7 @@ fn build_prompt_composer(s: &AppState, k: &Kit) -> El {
         .key("practice-prompt-chips")
         .w_full()
         .max_w(720.0)
-        .wrap()
+        .flex_wrap()
         .justify_center()
         .gap(6.0)
         .opacity(if s.prompt_generating { 0.45 } else { 1.0 });

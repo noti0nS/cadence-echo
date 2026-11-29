@@ -177,6 +177,47 @@ mod tests {
         assert_eq!(res.words[0].phonemes[0].nbest[0].phoneme, "i");
     }
 
+    #[test]
+    fn maps_flat_azure_rest_fields_when_nested_assessment_absent() {
+        let flat_body = r#"{
+            "RecognitionStatus": "Success",
+            "DisplayText": "Hello world.",
+            "NBest": [{
+                "Display": "Hello world.",
+                "AccuracyScore": 91.0,
+                "FluencyScore": 85.0,
+                "CompletenessScore": 100.0,
+                "ProsodyScore": 80.0,
+                "PronScore": 88.5,
+                "Words": [{
+                    "Word": "Hello",
+                    "Offset": 1000000,
+                    "Duration": 3000000,
+                    "AccuracyScore": 95.0,
+                    "ErrorType": "None",
+                    "Phonemes": [{
+                        "Phoneme": "h",
+                        "Offset": 1000000,
+                        "Duration": 1000000,
+                        "AccuracyScore": 92.0,
+                        "NBestPhonemes": [{ "Phoneme": "h", "Score": 98.0 }]
+                    }]
+                }]
+            }]
+        }"#;
+        let parsed: AzureRecognitionResponse = serde_json::from_str(flat_body).unwrap();
+        let res = map_single_response(&parsed, 1200, flat_body.to_string()).unwrap();
+        assert_eq!(res.pronunciation_score, Some(88.5));
+        assert_eq!(res.accuracy_score, Some(91.0));
+        assert_eq!(res.fluency_score, Some(85.0));
+        assert_eq!(res.completeness_score, Some(100.0));
+        assert_eq!(res.prosody_score, Some(80.0));
+        assert_eq!(res.words.len(), 1);
+        assert_eq!(res.words[0].accuracy_score, 95.0);
+        assert_eq!(res.words[0].phonemes[0].accuracy_score, 92.0);
+        assert_eq!(res.words[0].phonemes[0].nbest[0].phoneme, "h");
+    }
+
     #[tokio::test]
     async fn rest_surfaces_401_without_retry() {
         let base = spawn_mock_http(vec![(401, "unauthorized".into())]).await;
