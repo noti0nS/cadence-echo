@@ -1,11 +1,9 @@
 pub mod fallback;
-pub mod gemini;
 pub mod openai;
 pub mod prompts;
 pub mod schemas;
 
 pub use fallback::*;
-pub use gemini::*;
 pub use openai::*;
 pub use prompts::*;
 pub use schemas::*;
@@ -106,6 +104,24 @@ pub struct GeneratedDrillsResponse {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PromptDrillRequest {
+    pub learner_profile: LearnerProfileInput,
+    pub prompt: String,
+    pub recent_weak_phonemes: Vec<String>,
+    pub recent_sentences: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GeneratedPromptDrillResponse {
+    pub is_valid: bool,
+    pub rejection_reason: String,
+    pub title: String,
+    pub target_text: String,
+    pub target_phonemes: Vec<String>,
+    pub pt_br_tags: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InterviewOpenRequest {
     pub learner_profile: LearnerProfileInput,
     pub persona: String,
@@ -167,6 +183,11 @@ pub trait CoachClient: Send + Sync {
         &self,
         req: &DrillGenerationRequest,
     ) -> Result<LlmOutput<GeneratedDrillsResponse>, CoachError>;
+
+    async fn generate_sentence_from_prompt(
+        &self,
+        req: &PromptDrillRequest,
+    ) -> Result<LlmOutput<GeneratedPromptDrillResponse>, CoachError>;
 }
 
 #[async_trait]

@@ -2,14 +2,25 @@ use domain::{DrillTopic, InterviewStyle, PlaybackSpeed, UiCommand};
 use rune::{Color, El, TextStyle, col, icon, row, spacer, text};
 use rune_kit::{Kit, TextInput};
 
-use crate::state::{AppState, Mode, Overlay, PaletteAction, PaletteRow};
+use crate::state::{AppState, Mode, Overlay, PaletteAction, PaletteRow, PracticePhase};
 
 pub fn execute_palette_action(s: &mut AppState, action: PaletteAction) {
     s.overlay = None;
     s.palette.query.focused = false;
+    s.prompt_input.focused = false;
     s.text_input_focused = false;
     s.mark_activity();
     match action {
+        PaletteAction::FocusPromptInput => {
+            s.mode = Mode::Practice;
+            if s.practice_phase == PracticePhase::WordDetail {
+                s.practice_phase = PracticePhase::Result;
+                s.selected_word_idx = None;
+            }
+            s.prompt_input.focused = true;
+            s.text_input_focused = true;
+            s.sync_orb_phase();
+        }
         PaletteAction::DrillWeakest(ipa) => {
             s.mode = Mode::Practice;
             s.send_cmd(UiCommand::GenerateDrills {

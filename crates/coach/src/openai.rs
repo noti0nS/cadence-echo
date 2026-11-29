@@ -4,19 +4,19 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::prompts::{
-    COACH_SYSTEM_PROMPT, DEBRIEF_SYSTEM_PROMPT, build_debrief_user_prompt,
-    build_diagnosis_user_prompt, build_drill_generation_user_prompt,
+    COACH_SYSTEM_PROMPT, DEBRIEF_SYSTEM_PROMPT, PROMPT_DRILL_SYSTEM_PROMPT,
+    build_debrief_user_prompt, build_diagnosis_user_prompt, build_drill_generation_user_prompt,
     build_interview_follow_up_prompt, build_interview_open_prompt,
-    build_interviewer_system_prompt,
+    build_interviewer_system_prompt, build_prompt_drill_user_prompt,
 };
 use crate::schemas::{
-    coach_feedback_schema, generated_drills_schema, interview_debrief_schema,
-    interviewer_turn_schema,
+    coach_feedback_schema, generated_drills_schema, generated_prompt_drill_schema,
+    interview_debrief_schema, interviewer_turn_schema,
 };
 use crate::{
     CoachClient, CoachError, DebriefRequest, DrillGenerationRequest, FollowUpRequest,
-    GeneratedDrillsResponse, InterviewOpenRequest, InterviewerAgent, LlmOutput,
-    ScriptedDiagnosisRequest, TokenUsage,
+    GeneratedDrillsResponse, GeneratedPromptDrillResponse, InterviewOpenRequest,
+    InterviewerAgent, LlmOutput, PromptDrillRequest, ScriptedDiagnosisRequest, TokenUsage,
 };
 
 pub struct OpenAiAdapter {
@@ -60,6 +60,7 @@ impl OpenAiAdapter {
         user: &str,
         schema_name: &str,
         schema: Value,
+        temperature: f32,
     ) -> Result<LlmOutput<T>, CoachError> {
         if self.api_key.trim().is_empty() {
             return Err(CoachError::MissingKey);
@@ -67,7 +68,7 @@ impl OpenAiAdapter {
         let url = chat_completions_url(&self.base_url);
         let body = json!({
             "model": self.model,
-            "temperature": 0.2,
+            "temperature": temperature,
             "messages": [
                 { "role": "system", "content": system },
                 { "role": "user", "content": user }
@@ -154,8 +155,14 @@ impl CoachClient for OpenAiAdapter {
         req: &ScriptedDiagnosisRequest,
     ) -> Result<LlmOutput<CoachFeedback>, CoachError> {
         let user = build_diagnosis_user_prompt(req);
-        self.call_structured(COACH_SYSTEM_PROMPT, &user, "CoachFeedback", coach_feedback_schema())
-            .await
+        self.call_structured(
+            COACH_SYSTEM_PROMPT,
+            &user,
+            "CoachFeedback",
+            coach_feedback_schema(),
+            0.2,
+        )
+        .await
     }
 
     async fn generate_drills(
@@ -168,6 +175,22 @@ impl CoachClient for OpenAiAdapter {
             &user,
             "GeneratedDrillsResponse",
             generated_drills_schema(),
+            0.2,
+        )
+        .await
+    }
+
+    async fn generate_sentence_from_prompt(
+        &self,
+        req: &PromptDrillRequest,
+    ) -> Result<LlmOutput<GeneratedPromptDrillResponse>, CoachError> {
+        let user = build_prompt_drill_user_prompt(req);
+        self.call_structured(
+            PROMPT_DRILL_SYSTEM_PROMPT,
+            &user,
+            "GeneratedPromptDrillResponse",
+            generated_prompt_drill_schema(),
+            0.7,
         )
         .await
     }
@@ -178,7 +201,7 @@ impl InterviewerAgent for OpenAiAdapter {
     async fn open(&self, req: &InterviewOpenRequest) -> Result<LlmOutput<InterviewerTurn>, CoachError> {
         let sys = build_interviewer_system_prompt(&req.persona, &req.learner_profile.target_role);
         let user = build_interview_open_prompt(req);
-        self.call_structured(&sys, &user, "InterviewerTurn", interviewer_turn_schema())
+        self.call_structured(&sys, &user, "InterviewerTurn", interviewer_turn_schema(), 0.2)
             .await
     }
 
@@ -192,7 +215,7 @@ impl InterviewerAgent for OpenAiAdapter {
         let sys = build_interviewer_system_prompt(&req.persona, "Senior Software Engineer");
         let user = build_interview_follow_up_prompt(req);
         let out: LlmOutput<InterviewerTurn> = self
-            .call_structured(&sys, &user, "InterviewerTurn", interviewer_turn_schema())
+            .call_structured(&sys, &user, "InterviewerTurn", interviewer_turn_schema(), 0.2)
             .await?;
         if out.value.end_session {
             Ok(None)
@@ -209,6 +232,7 @@ impl InterviewerAgent for OpenAiAdapter {
                 &user,
                 "InterviewDebrief",
                 interview_debrief_schema(),
+                0.2,
             )
             .await?;
         Ok(LlmOutput {

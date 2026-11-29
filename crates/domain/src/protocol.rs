@@ -102,6 +102,9 @@ pub enum UiCommand {
         topic: DrillTopic,
         count: u8,
     },
+    GenerateSentenceFromPrompt {
+        prompt: String,
+    },
     PrepareReference {
         text: String,
         voice_id: String,
@@ -222,6 +225,16 @@ pub enum WorkerEvent {
         feedback: CoachFeedback,
     },
     DrillsGenerated(Vec<Drill>),
+    PromptDrillReady {
+        drill: Drill,
+    },
+    PromptGenerationRejected {
+        reason: String,
+    },
+    PromptGenerationFailed {
+        message: String,
+        action: Option<StatusAction>,
+    },
     DashboardLoaded(DashboardSnapshot),
 
     // AI Interview

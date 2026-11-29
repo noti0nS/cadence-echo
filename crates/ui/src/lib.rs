@@ -1,4 +1,5 @@
 pub mod orb;
+pub mod prompt_suggestions;
 pub mod scenes;
 pub mod shortcuts;
 pub mod state;

@@ -422,3 +422,53 @@ pub struct SessionSummary {
     pub azure_minutes_used: u32,
     pub tomorrow_suggestion: Option<String>,
 }
+
+/// Validates and normalizes a user-entered practice prompt before sending it to the Coach AI.
+pub fn validate_practice_prompt(raw: &str) -> Result<String, &'static str> {
+    let normalized = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    let char_count = normalized.chars().count();
+    if char_count < 3 {
+        return Err("Describe a topic, scenario, or sound to practice.");
+    }
+    if char_count > 240 {
+        return Err("Keep your prompt under 240 characters.");
+    }
+    if normalized.chars().filter(|c| c.is_alphabetic()).count() < 2 {
+        return Err("Include a word, topic, or sound to practice.");
+    }
+    Ok(normalized)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_practice_prompt;
+
+    #[test]
+    fn validate_practice_prompt_accepts_and_normalizes_valid_inputs() {
+        assert_eq!(
+            validate_practice_prompt("  API   tradeoffs\nfor  checkout  "),
+            Ok("API tradeoffs for checkout".to_string())
+        );
+        assert_eq!(
+            validate_practice_prompt("TH vs T"),
+            Ok("TH vs T".to_string())
+        );
+    }
+
+    #[test]
+    fn validate_practice_prompt_rejects_short_long_and_non_alphabetic_inputs() {
+        assert_eq!(
+            validate_practice_prompt("  hi "),
+            Err("Describe a topic, scenario, or sound to practice.")
+        );
+        assert_eq!(
+            validate_practice_prompt("12345 !!!"),
+            Err("Include a word, topic, or sound to practice.")
+        );
+        let too_long = "a".repeat(241);
+        assert_eq!(
+            validate_practice_prompt(&too_long),
+            Err("Keep your prompt under 240 characters.")
+        );
+    }
+}

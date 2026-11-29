@@ -1,6 +1,6 @@
 use domain::{PlaybackSpeed, SessionMode, StatusAction, UiCommand};
 use rune::{Beat, Color, El, Sequence, TextStyle, Transition, col, el, row, text};
-use rune_kit::{Kit, RollingText};
+use rune_kit::{Kit, RollingText, TextInput};
 
 use crate::state::{AppState, PracticePhase};
 use crate::views::pill_button;
@@ -23,29 +23,33 @@ pub fn view(s: &AppState, k: &Kit) -> El {
         let ws = s.word_score_at(idx);
         let is_selected = s.selected_word_idx == Some(idx);
 
-        let (word_color, underline_alpha) = match s.practice_phase {
-            PracticePhase::Ready | PracticePhase::YourTurn | PracticePhase::Speaking => {
-                (t.ink_ready, None)
-            }
-            PracticePhase::Listening => {
-                let c = match s.karaoke_word {
-                    Some(cur) if idx == cur => t.ink_max,
-                    Some(cur) if idx < cur => t.ink_secondary,
-                    _ => t.ink_ghost,
-                };
-                (c, None)
-            }
-            PracticePhase::Thinking => (t.ink_thinking, None),
-            PracticePhase::Result | PracticePhase::WordDetail => {
-                if let Some(score) = ws {
-                    if score.is_weak() {
-                        let a = if score.accuracy_score < 75.0 { 0.85 } else { 0.40 };
-                        (t.ink_max, Some(a))
-                    } else {
-                        (t.ink_done, None)
-                    }
-                } else {
+        let (word_color, underline_alpha) = if s.prompt_generating {
+            (t.ink_thinking, None)
+        } else {
+            match s.practice_phase {
+                PracticePhase::Ready | PracticePhase::YourTurn | PracticePhase::Speaking => {
                     (t.ink_ready, None)
+                }
+                PracticePhase::Listening => {
+                    let c = match s.karaoke_word {
+                        Some(cur) if idx == cur => t.ink_max,
+                        Some(cur) if idx < cur => t.ink_secondary,
+                        _ => t.ink_ghost,
+                    };
+                    (c, None)
+                }
+                PracticePhase::Thinking => (t.ink_thinking, None),
+                PracticePhase::Result | PracticePhase::WordDetail => {
+                    if let Some(score) = ws {
+                        if score.is_weak() {
+                            let a = if score.accuracy_score < 75.0 { 0.85 } else { 0.40 };
+                            (t.ink_max, Some(a))
+                        } else {
+                            (t.ink_done, None)
+                        }
+                    } else {
+                        (t.ink_ready, None)
+                    }
                 }
             }
         };
@@ -128,13 +132,20 @@ pub fn view(s: &AppState, k: &Kit) -> El {
         .items_center()
         .transition(Transition::blur_replace());
 
+    let show_composer = s.session_summary.is_none()
+        && matches!(
+            s.practice_phase,
+            PracticePhase::Ready | PracticePhase::YourTurn | PracticePhase::Result
+        );
+
     col()
         .key("practice-stage")
         .w_full()
         .items_center()
-        .gap(32.0)
+        .gap(22.0)
         .child(word_row)
         .child(status_zone)
+        .children(show_composer.then(|| build_prompt_composer(s, k)))
 }
 
 fn build_status_zone(s: &AppState, k: &Kit) -> El {
@@ -170,6 +181,14 @@ fn build_status_zone(s: &AppState, k: &Kit) -> El {
                     },
                 ),
             );
+    }
+
+    if s.prompt_generating {
+        return col().items_center().child(
+            text("Crafting your practice sentence…")
+                .font(TextStyle::new(15.0, 400.0))
+                .color(t.ink_tertiary),
+        );
     }
 
     if let Some(st_line) = &s.status {
@@ -594,4 +613,154 @@ fn ready_buttons(k: &Kit, t: &crate::theme::CadenceTokens) -> El {
                 },
             ),
         )
+}
+
+fn build_prompt_composer(s: &AppState, k: &Kit) -> El {
+    let t = &s.tokens;
+    let has_text = !s.prompt_input.text.trim().is_empty();
+
+    let input = TextInput::new(&s.prompt_input)
+        .label("Practice prompt")
+        .placeholder("Ask Coach AI for a sentence to practice…")
+        .plain()
+        .width(None)
+        .on_edit(|st: &mut AppState| &mut st.prompt_input)
+        .on_focus_change(|st: &mut AppState, focused, _| {
+            st.prompt_input.focused = focused;
+            st.text_input_focused = focused;
+        })
+        .on_submit(|st: &mut AppState, _| {
+            let p = st.prompt_input.text.clone();
+            st.submit_practice_prompt(p, false);
+        })
+        .build(k);
+
+    let right_action = if s.prompt_generating {
+        text("Working…")
+            .font(TextStyle::new(11.0, 400.0).mono())
+            .color(t.ink_tertiary)
+    } else if has_text {
+        row()
+            .key("btn-prompt-submit")
+            .role("button")
+            .label("Generate")
+            .focusable(true)
+            .hit()
+            .h(26.0)
+            .px(12.0)
+            .radius(999.0)
+            .center()
+            .fill(t.ink_primary)
+            .hover(Color::WHITE.alpha(0.10))
+            .press(Color::BLACK.alpha(0.14))
+            .on_press(|st: &mut AppState| {
+                st.mark_activity();
+                let p = st.prompt_input.text.clone();
+                st.submit_practice_prompt(p, false);
+            })
+            .child(
+                text("Generate")
+                    .font(TextStyle::new(12.0, 500.0))
+                    .color(t.bg_canvas),
+            )
+    } else {
+        text("/")
+            .font(TextStyle::new(11.0, 400.0).mono())
+            .color(t.ink_tertiary)
+    };
+
+    let prompt_bar = row()
+        .key("practice-prompt-bar")
+        .w_full()
+        .max_w(580.0)
+        .h(40.0)
+        .px(16.0)
+        .gap(10.0)
+        .center_y()
+        .radius(999.0)
+        .fill(t.surface_1)
+        .border(
+            1.0,
+            if s.prompt_input.focused {
+                t.ink_secondary
+            } else {
+                t.hairline
+            },
+        )
+        .child(input.grow(1.0))
+        .child(right_action);
+
+    let mut chips_row = row()
+        .key("practice-prompt-chips")
+        .w_full()
+        .max_w(720.0)
+        .wrap()
+        .justify_center()
+        .gap(6.0)
+        .opacity(if s.prompt_generating { 0.45 } else { 1.0 });
+
+    for (i, chip) in s.prompt_chips.iter().enumerate() {
+        let chip_prompt = chip.prompt.clone();
+        chips_row = chips_row.child(
+            row()
+                .key(format!("prompt-chip-{i}"))
+                .role("button")
+                .label(chip.label.clone())
+                .focusable(!s.prompt_generating)
+                .hit()
+                .h(28.0)
+                .px(12.0)
+                .radius(999.0)
+                .center()
+                .fill(Color::WHITE.alpha(0.03))
+                .border(1.0, t.hairline)
+                .hover(t.surface_2)
+                .press(k.c.pressed)
+                .on_press(move |st: &mut AppState| {
+                    st.mark_activity();
+                    if !st.prompt_generating {
+                        st.submit_practice_prompt(chip_prompt.clone(), true);
+                    }
+                })
+                .child(
+                    text(chip.label.clone())
+                        .font(TextStyle::new(12.0, 400.0))
+                        .color(t.ink_secondary),
+                ),
+        );
+    }
+
+    chips_row = chips_row.child(
+        row()
+            .key("prompt-chip-shuffle")
+            .role("button")
+            .label("Shuffle suggestions")
+            .focusable(!s.prompt_generating)
+            .hit()
+            .h(28.0)
+            .px(10.0)
+            .radius(999.0)
+            .center()
+            .fill(Color::TRANSPARENT)
+            .hover(k.c.hover)
+            .on_press(|st: &mut AppState| {
+                st.mark_activity();
+                if !st.prompt_generating {
+                    st.shuffle_prompt_chips();
+                }
+            })
+            .child(
+                text("Shuffle")
+                    .font(TextStyle::new(11.0, 400.0).mono())
+                    .color(t.ink_tertiary),
+            ),
+    );
+
+    col()
+        .key("prompt-composer")
+        .w_full()
+        .items_center()
+        .gap(10.0)
+        .child(prompt_bar)
+        .child(chips_row)
 }

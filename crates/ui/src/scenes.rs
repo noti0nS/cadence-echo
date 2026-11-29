@@ -12,6 +12,7 @@ use crate::state::{AppState, AttemptView, InterviewPhase, Mode, Overlay, Practic
 
 pub const SCENES: &[(&str, fn(&mut AppState))] = &[
     ("practice-ready", scene_practice_ready),
+    ("practice-prompt-generating", scene_practice_prompt_generating),
     ("practice-listening", scene_practice_listening),
     ("practice-your-turn", scene_practice_your_turn),
     ("practice-speaking", scene_practice_speaking),
@@ -155,12 +156,20 @@ fn setup_base(s: &mut AppState) {
     s.overlay = None;
     s.active_drill = Some(sample_drill());
     s.drill_queue = vec![sample_drill()];
+    s.prompt_chips = crate::prompt_suggestions::deterministic_chips();
     s.show_hints = true;
 }
 
 fn scene_practice_ready(s: &mut AppState) {
     setup_base(s);
     s.practice_phase = PracticePhase::Ready;
+    s.sync_orb_phase();
+}
+
+fn scene_practice_prompt_generating(s: &mut AppState) {
+    setup_base(s);
+    s.practice_phase = PracticePhase::Ready;
+    s.prompt_generating = true;
     s.sync_orb_phase();
 }
 

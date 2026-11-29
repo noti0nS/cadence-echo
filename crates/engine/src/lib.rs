@@ -2,8 +2,8 @@ use chrono::{DateTime, Utc};
 use coach::{
     DebriefRequest, DiagnosisScoresInput, DrillGenerationRequest, FollowUpRequest,
     InterviewOpenRequest, InterviewTurnSummaryInput, LearnerProfileInput, ProblemPhonemeInput,
-    ProblemWordInput, ScriptedDiagnosisRequest, build_coach_adapter, build_interviewer_adapter,
-    build_local_debrief,
+    ProblemWordInput, PromptDrillRequest, ScriptedDiagnosisRequest, build_coach_adapter,
+    build_interviewer_adapter, build_local_debrief,
 };
 use domain::{
     AppConfig, AppPaths, AssessmentResult, AttemptId, AudioBackend, CaptureMeter, Drill, DrillId,
@@ -393,6 +393,9 @@ impl EngineCore {
                 count,
             } => {
                 self.cmd_generate_drills(focus_phonemes, topic, count).await;
+            }
+            UiCommand::GenerateSentenceFromPrompt { prompt } => {
+                self.cmd_generate_sentence_from_prompt(prompt).await;
             }
             UiCommand::PrepareReference {
                 text,
@@ -1477,6 +1480,146 @@ impl EngineCore {
         }
     }
 
+    async fn cmd_generate_sentence_from_prompt(&mut self, prompt: String) {
+        let clean_prompt = match domain::validate_practice_prompt(&prompt) {
+            Ok(p) => p,
+            Err(reason) => {
+                (self.emit)(WorkerEvent::PromptGenerationRejected {
+                    reason: reason.to_string(),
+                });
+                return;
+            }
+        };
+
+        self.ab_loop_active.store(false, Ordering::Release);
+        self.audio.stop_playback();
+
+        let Some(client) = build_coach_adapter(&self.config) else {
+            (self.emit)(WorkerEvent::PromptGenerationFailed {
+                message: "Add a Coach API key in Settings to generate sentences · Ctrl ,".into(),
+                action: Some(StatusAction::OpenSettings),
+            });
+            return;
+        };
+
+        let recent_weak_phonemes = storage::build_dashboard_snapshot(
+            &self.conn,
+            self.config.quota.monthly_limit_seconds,
+            self.config.quota.allow_paid_override,
+        )
+        .map(|d| {
+            d.weakest_three
+                .into_iter()
+                .map(|p| p.phoneme_ipa)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+
+        let recent_sentences = self
+            .drill_queue
+            .iter()
+            .take(6)
+            .map(|d| d.target_text.clone())
+            .collect::<Vec<_>>();
+
+        let req = PromptDrillRequest {
+            learner_profile: LearnerProfileInput::from_config(&self.config),
+            prompt: clean_prompt,
+            recent_weak_phonemes,
+            recent_sentences,
+        };
+
+        match client.generate_sentence_from_prompt(&req).await {
+            Ok(out) => {
+                let _ = storage::record_usage(
+                    &self.conn,
+                    UsageProvider::CoachLlm,
+                    None,
+                    0,
+                    out.usage.prompt_tokens,
+                    out.usage.completion_tokens,
+                    UsageStatus::Succeeded,
+                );
+
+                let normalized_text = out
+                    .value
+                    .target_text
+                    .trim()
+                    .trim_matches(|c| c == '"' || c == '“' || c == '”')
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ");
+
+                if !out.value.is_valid || normalized_text.is_empty() {
+                    let reason = if out.value.rejection_reason.trim().is_empty() {
+                        "That prompt isn't a speech practice request. Try a topic, scenario, or sound."
+                            .to_string()
+                    } else {
+                        out.value.rejection_reason.trim().to_string()
+                    };
+                    (self.emit)(WorkerEvent::PromptGenerationRejected { reason });
+                    return;
+                }
+
+                let title = if out.value.title.trim().is_empty() {
+                    "Custom Practice".to_string()
+                } else {
+                    out.value.title.trim().to_string()
+                };
+
+                let drill = Drill {
+                    id: Uuid::now_v7(),
+                    mode: DrillMode::Scripted,
+                    source: DrillSource::LlmGenerated,
+                    category: "custom_prompt".into(),
+                    title,
+                    target_text: normalized_text.clone(),
+                    target_phonemes: out.value.target_phonemes,
+                    pt_br_tags: out.value.pt_br_tags,
+                    is_archived: false,
+                    created_at: Utc::now(),
+                };
+
+                if let Err(e) = storage::insert_drill(&self.conn, &drill) {
+                    (self.emit)(WorkerEvent::PromptGenerationFailed {
+                        message: format!("Could not save generated sentence: {e}"),
+                        action: None,
+                    });
+                    return;
+                }
+
+                self.drill_queue.insert(0, drill.clone());
+                self.active_drill_idx = 0;
+                self.emit_queue();
+                (self.emit)(WorkerEvent::PromptDrillReady {
+                    drill: drill.clone(),
+                });
+
+                self.cmd_prepare_reference(
+                    drill.target_text,
+                    self.config.tts.voice_id.clone(),
+                    self.config.tts.default_speed,
+                )
+                .await;
+            }
+            Err(e) => {
+                let _ = storage::record_usage(
+                    &self.conn,
+                    UsageProvider::CoachLlm,
+                    None,
+                    0,
+                    0,
+                    0,
+                    UsageStatus::Failed,
+                );
+                (self.emit)(WorkerEvent::PromptGenerationFailed {
+                    message: format!("Could not generate sentence: {e}"),
+                    action: None,
+                });
+            }
+        }
+    }
+
     async fn cmd_start_interview(
         &mut self,
         category: InterviewCategory,
@@ -2110,6 +2253,166 @@ mod tests {
         let root = std::env::temp_dir().join(format!("cadence_smoke_{}", Uuid::new_v4()));
         let paths = AppPaths::from_root(root.clone());
         run_smoke_check(paths).await.unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn generate_sentence_from_prompt_valid_and_rejected_flows() {
+        let valid_json = serde_json::json!({
+            "is_valid": true,
+            "rejection_reason": "",
+            "title": "Standup Update",
+            "target_text": "We deployed the auth fix and latency dropped below thirty milliseconds.",
+            "target_phonemes": ["θ", "ɹ"],
+            "pt_br_tags": ["PT_TH_STOP", "PT_R_H_CONFUSION"]
+        })
+        .to_string();
+        let valid_resp = serde_json::json!({
+            "choices": [{ "message": { "content": valid_json } }],
+            "usage": { "prompt_tokens": 50, "completion_tokens": 22 }
+        })
+        .to_string();
+
+        let rejected_json = serde_json::json!({
+            "is_valid": false,
+            "rejection_reason": "Enter a topic, scenario, or sound to practice speaking.",
+            "title": "",
+            "target_text": "",
+            "target_phonemes": [],
+            "pt_br_tags": []
+        })
+        .to_string();
+        let rejected_resp = serde_json::json!({
+            "choices": [{ "message": { "content": rejected_json } }],
+            "usage": { "prompt_tokens": 30, "completion_tokens": 18 }
+        })
+        .to_string();
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            for body in [valid_resp, rejected_resp] {
+                if let Ok((mut sock, _)) = listener.accept().await {
+                    let mut buf = vec![0u8; 65536];
+                    let _ = sock.read(&mut buf).await;
+                    let hdr = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ = sock.write_all(hdr.as_bytes()).await;
+                    let _ = sock.write_all(body.as_bytes()).await;
+                }
+            }
+        });
+
+        let root = std::env::temp_dir().join(format!("cadence_prompt_test_{}", Uuid::new_v4()));
+        let paths = AppPaths::from_root(root.clone());
+        storage::ensure_app_dirs(&paths).unwrap();
+        let mut cfg = AppConfig::default();
+        cfg.coach.api_key = "test-coach-key".into();
+        cfg.coach.base_url = Some(format!("http://{addr}/v1"));
+        storage::save_config(&paths, &cfg).unwrap();
+
+        let events = Arc::new(Mutex::new(Vec::<WorkerEvent>::new()));
+        let ev_c = Arc::clone(&events);
+        let handle = spawn_engine_with_overrides(
+            paths.clone(),
+            Arc::new(MockSpeechBackend),
+            Arc::new(move |e| {
+                ev_c.lock().unwrap().push(e);
+            }),
+            None,
+            None,
+        )
+        .unwrap();
+
+        // 1. Valid prompt
+        handle.send(UiCommand::GenerateSentenceFromPrompt {
+            prompt: "Standup update on latency".into(),
+        });
+
+        for _ in 0..40 {
+            let ready = events
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|e| matches!(e, WorkerEvent::PromptDrillReady { .. }));
+            if ready {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+
+        {
+            let evs = events.lock().unwrap();
+            let ready_drill = evs.iter().find_map(|e| match e {
+                WorkerEvent::PromptDrillReady { drill } => Some(drill.clone()),
+                _ => None,
+            });
+            let drill = ready_drill.expect("expected PromptDrillReady event");
+            assert_eq!(
+                drill.target_text,
+                "We deployed the auth fix and latency dropped below thirty milliseconds."
+            );
+            let last_active = evs
+                .iter()
+                .rev()
+                .find_map(|e| match e {
+                    WorkerEvent::DrillQueueUpdated { active, .. } => active.clone(),
+                    _ => None,
+                })
+                .expect("expected DrillQueueUpdated");
+            assert_eq!(last_active.id, drill.id);
+        }
+
+        // 2. Locally invalid prompt
+        handle.send(UiCommand::GenerateSentenceFromPrompt {
+            prompt: "!!!".into(),
+        });
+        for _ in 0..20 {
+            let rejected = events
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|e| matches!(e, WorkerEvent::PromptGenerationRejected { .. }));
+            if rejected {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+        assert!(
+            events
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|e| matches!(e, WorkerEvent::PromptGenerationRejected { .. }))
+        );
+
+        // 3. LLM-rejected prompt
+        events.lock().unwrap().clear();
+        handle.send(UiCommand::GenerateSentenceFromPrompt {
+            prompt: "write a python script".into(),
+        });
+        for _ in 0..40 {
+            let rejected = events
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|e| matches!(e, WorkerEvent::PromptGenerationRejected { .. }));
+            if rejected {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert!(
+            events
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|e| matches!(e, WorkerEvent::PromptGenerationRejected { .. }))
+        );
+
+        handle.shutdown();
         let _ = std::fs::remove_dir_all(&root);
     }
 }

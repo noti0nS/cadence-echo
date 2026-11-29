@@ -26,6 +26,8 @@ pub fn view(s: &AppState, k: &Kit) -> El {
         }
         b.on_press(move |st: &mut AppState| {
             st.mark_activity();
+            st.prompt_input.focused = false;
+            st.text_input_focused = false;
             st.mode = target_mode;
             if target_mode == Mode::Interview && st.interview.question_text.is_empty() {
                 st.send_cmd(UiCommand::StartInterview {
@@ -174,6 +176,7 @@ fn ctrl_k_cap(t: &crate::theme::CadenceTokens, k: &Kit) -> El {
         .hover(k.c.hover)
         .on_press(|st: &mut AppState| {
             st.mark_activity();
+            st.prompt_input.focused = false;
             st.palette.query.clear();
             st.palette.query.focused = true;
             st.palette.selected = 0;

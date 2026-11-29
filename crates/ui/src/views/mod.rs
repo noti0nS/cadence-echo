@@ -87,13 +87,21 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         .layout_with("cadence-root", |r| (r[3] < 720.0, r[3] < 820.0))
         .unwrap_or((false, false));
     let orb_size = if lt_720 {
-        220.0
+        if s.mode == Mode::Practice {
+            200.0
+        } else {
+            220.0
+        }
     } else if lt_820 {
-        280.0
+        if s.mode == Mode::Practice {
+            260.0
+        } else {
+            280.0
+        }
     } else if s.mode == Mode::Interview {
         380.0
     } else {
-        400.0
+        360.0
     };
 
     let orb_box = el()
@@ -128,7 +136,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             .child(top)
             .child(el().h(if lt_820 { 4.0 } else { 8.0 }))
             .child(orb_box)
-            .child(el().h(if lt_820 { 16.0 } else { 26.0 }))
+            .child(el().h(if lt_820 { 12.0 } else { 18.0 }))
             .child(body.grow(1.0))
             .child(hints);
     }
@@ -172,6 +180,7 @@ fn hint_row(s: &AppState) -> El {
             PracticePhase::Ready | PracticePhase::YourTurn => vec![
                 ("Space", "listen"),
                 ("R", "speak"),
+                ("/", "prompt"),
                 ("1 2 3", "speed"),
                 ("N", "next"),
                 ("Ctrl K", "everything else"),
@@ -182,6 +191,7 @@ fn hint_row(s: &AppState) -> El {
             PracticePhase::Result => vec![
                 ("Space", "listen"),
                 ("R", "speak"),
+                ("/", "prompt"),
                 ("← →", "words"),
                 ("L", "loop"),
                 ("Ctrl K", "everything else"),

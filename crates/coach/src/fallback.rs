@@ -69,8 +69,7 @@ pub fn build_local_debrief(
 mod tests {
     use crate::{
         CoachClient, DiagnosisScoresInput, InterviewOpenRequest, InterviewTurnSummaryInput,
-        InterviewerAgent, LearnerProfileInput, ScriptedDiagnosisRequest, gemini::GeminiAdapter,
-        openai::OpenAiAdapter,
+        InterviewerAgent, LearnerProfileInput, ScriptedDiagnosisRequest, openai::OpenAiAdapter,
     };
     use domain::{DrillTopic, InterviewCategory, InterviewIntent};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -149,20 +148,20 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn gemini_adapter_handles_interviewer_and_zero_follow_up_short_circuit() {
+    async fn openai_adapter_handles_interviewer_and_zero_follow_up_short_circuit() {
         let turn_json = serde_json::json!({
             "end_session": false,
             "text": "How would you make a payment webhook consumer idempotent?",
             "intent": "open"
         })
         .to_string();
-        let gemini_resp = serde_json::json!({
-            "candidates": [{ "content": { "parts": [{ "text": turn_json }] } }],
-            "usageMetadata": { "promptTokenCount": 40, "candidatesTokenCount": 20 }
+        let openai_resp = serde_json::json!({
+            "choices": [{ "message": { "content": turn_json } }],
+            "usage": { "prompt_tokens": 40, "completion_tokens": 20 }
         })
         .to_string();
-        let base = spawn_mock_llm(gemini_resp).await;
-        let adapter = GeminiAdapter::new("gem-key".into(), "gemini-3.8-flash".into(), Some(base));
+        let base = spawn_mock_llm(openai_resp).await;
+        let adapter = OpenAiAdapter::new("test-key".into(), "gpt-4o-mini".into(), Some(base));
 
         let open = adapter
             .open(&InterviewOpenRequest {
@@ -196,5 +195,65 @@ mod tests {
             .unwrap();
         assert!(fu_none.is_none());
         let _ = DrillTopic::SystemDesign;
+    }
+
+    #[tokio::test]
+    async fn openai_adapter_parses_valid_and_rejected_prompt_drill() {
+        let valid_json = serde_json::json!({
+            "is_valid": true,
+            "rejection_reason": "",
+            "title": "API Tradeoffs",
+            "target_text": "We chose cursor pagination so throughput stays steady under heavy read traffic.",
+            "target_phonemes": ["θ", "ɹ"],
+            "pt_br_tags": ["PT_TH_STOP", "PT_R_H_CONFUSION"]
+        })
+        .to_string();
+        let openai_valid = serde_json::json!({
+            "choices": [{ "message": { "content": valid_json } }],
+            "usage": { "prompt_tokens": 55, "completion_tokens": 25 }
+        })
+        .to_string();
+
+        let base = spawn_mock_llm(openai_valid).await;
+        let adapter = OpenAiAdapter::new("test-key".into(), "gpt-4o-mini".into(), Some(base));
+        let req = crate::PromptDrillRequest {
+            learner_profile: LearnerProfileInput {
+                native_language: "pt-BR".into(),
+                target_accent: "en-US".into(),
+                target_role: "Senior Backend Engineer".into(),
+            },
+            prompt: "API tradeoffs".into(),
+            recent_weak_phonemes: vec!["θ".into()],
+            recent_sentences: vec![],
+        };
+        let out = adapter.generate_sentence_from_prompt(&req).await.unwrap();
+        assert!(out.value.is_valid);
+        assert_eq!(out.value.title, "API Tradeoffs");
+        assert_eq!(out.usage.prompt_tokens, 55);
+
+        let rejected_json = serde_json::json!({
+            "is_valid": false,
+            "rejection_reason": "Enter a topic, scenario, or sound to practice speaking.",
+            "title": "",
+            "target_text": "",
+            "target_phonemes": [],
+            "pt_br_tags": []
+        })
+        .to_string();
+        let openai_rejected = serde_json::json!({
+            "choices": [{ "message": { "content": rejected_json } }],
+            "usage": { "prompt_tokens": 30, "completion_tokens": 18 }
+        })
+        .to_string();
+
+        let base_rej = spawn_mock_llm(openai_rejected).await;
+        let adapter_rej =
+            OpenAiAdapter::new("test-key".into(), "gpt-4o-mini".into(), Some(base_rej));
+        let out_rej = adapter_rej
+            .generate_sentence_from_prompt(&req)
+            .await
+            .unwrap();
+        assert!(!out_rej.value.is_valid);
+        assert!(!out_rej.value.rejection_reason.is_empty());
     }
 }

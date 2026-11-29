@@ -9,6 +9,7 @@ pub fn handle_key(s: &mut AppState, e: &KeyEvent, _tx: &mut Tx) -> bool {
 
     // Global commands always work even when inputs are focused.
     if e.is_command('k') {
+        s.prompt_input.focused = false;
         if s.overlay == Some(Overlay::Palette) {
             s.overlay = None;
             s.palette.query.focused = false;
@@ -24,6 +25,7 @@ pub fn handle_key(s: &mut AppState, e: &KeyEvent, _tx: &mut Tx) -> bool {
     }
 
     if e.is_command(',') {
+        s.prompt_input.focused = false;
         if s.overlay == Some(Overlay::Settings) {
             s.overlay = None;
             s.text_input_focused = false;
@@ -84,6 +86,12 @@ pub fn handle_key(s: &mut AppState, e: &KeyEvent, _tx: &mut Tx) -> bool {
         if s.text_input_focused || ov == Overlay::Settings {
             return false;
         }
+    }
+
+    if s.overlay.is_none() && s.prompt_input.focused && matches!(e.key, Key::Escape) {
+        s.prompt_input.focused = false;
+        s.text_input_focused = false;
+        return true;
     }
 
     // Suppress single-key shortcuts while any text input has focus.
@@ -200,21 +208,27 @@ pub fn handle_key(s: &mut AppState, e: &KeyEvent, _tx: &mut Tx) -> bool {
             }
         }
         Key::Enter => match s.mode {
-            Mode::Practice => match s.practice_phase {
-                PracticePhase::Ready => {
-                    trigger_listen(s);
-                    true
+            Mode::Practice => {
+                if s.prompt_generating {
+                    false
+                } else {
+                    match s.practice_phase {
+                        PracticePhase::Ready => {
+                            trigger_listen(s);
+                            true
+                        }
+                        PracticePhase::YourTurn => {
+                            trigger_speak_toggle(s);
+                            true
+                        }
+                        PracticePhase::Result | PracticePhase::WordDetail => {
+                            trigger_ab_loop(s);
+                            true
+                        }
+                        _ => false,
+                    }
                 }
-                PracticePhase::YourTurn => {
-                    trigger_speak_toggle(s);
-                    true
-                }
-                PracticePhase::Result | PracticePhase::WordDetail => {
-                    trigger_ab_loop(s);
-                    true
-                }
-                _ => false,
-            },
+            }
             Mode::Interview => match s.interview.phase {
                 InterviewPhase::Asking => {
                     s.interview.phase = InterviewPhase::Answering;
@@ -249,6 +263,9 @@ pub fn handle_key(s: &mut AppState, e: &KeyEvent, _tx: &mut Tx) -> bool {
             let lower = txt.to_ascii_lowercase();
             match lower.as_str() {
                 " " => {
+                    if s.mode == Mode::Practice && s.prompt_generating {
+                        return false;
+                    }
                     match s.mode {
                         Mode::Practice => trigger_listen(s),
                         Mode::Interview => {
@@ -260,6 +277,9 @@ pub fn handle_key(s: &mut AppState, e: &KeyEvent, _tx: &mut Tx) -> bool {
                     true
                 }
                 "r" => {
+                    if s.mode == Mode::Practice && s.prompt_generating {
+                        return false;
+                    }
                     match s.mode {
                         Mode::Practice => trigger_speak_toggle(s),
                         Mode::Interview => match s.interview.phase {
@@ -315,6 +335,9 @@ pub fn handle_key(s: &mut AppState, e: &KeyEvent, _tx: &mut Tx) -> bool {
                     true
                 }
                 "n" => {
+                    if s.mode == Mode::Practice && s.prompt_generating {
+                        return false;
+                    }
                     match s.mode {
                         Mode::Practice => {
                             s.loop_active = false;
@@ -332,6 +355,20 @@ pub fn handle_key(s: &mut AppState, e: &KeyEvent, _tx: &mut Tx) -> bool {
                         }
                     }
                     true
+                }
+                "/" if s.mode == Mode::Practice => {
+                    if !s.prompt_generating
+                        && matches!(
+                            s.practice_phase,
+                            PracticePhase::Ready | PracticePhase::YourTurn | PracticePhase::Result
+                        )
+                    {
+                        s.prompt_input.focused = true;
+                        s.text_input_focused = true;
+                        true
+                    } else {
+                        false
+                    }
                 }
                 "?" => {
                     s.show_hints = true;

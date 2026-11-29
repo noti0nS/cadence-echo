@@ -128,6 +128,29 @@ pub fn generated_drills_schema() -> Value {
     })
 }
 
+pub fn generated_prompt_drill_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+            "is_valid",
+            "rejection_reason",
+            "title",
+            "target_text",
+            "target_phonemes",
+            "pt_br_tags"
+        ],
+        "properties": {
+            "is_valid": { "type": "boolean" },
+            "rejection_reason": { "type": "string" },
+            "title": { "type": "string" },
+            "target_text": { "type": "string" },
+            "target_phonemes": { "type": "array", "items": { "type": "string" } },
+            "pt_br_tags": { "type": "array", "items": { "type": "string" } }
+        }
+    })
+}
+
 pub fn interviewer_turn_schema() -> Value {
     json!({
         "type": "object",

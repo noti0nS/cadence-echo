@@ -10,6 +10,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 
+use crate::prompt_suggestions::{PromptSuggestion, pick_random_chips};
 use crate::theme::CadenceTokens;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -119,6 +120,7 @@ pub struct PaletteRow {
 
 #[derive(Debug, Clone)]
 pub enum PaletteAction {
+    FocusPromptInput,
     DrillWeakest(String),
     GenerateDrills,
     NextDrill,
@@ -298,6 +300,9 @@ pub struct AppState {
     pub speaking_clipped: bool,
     pub loop_active: bool,
     pub loop_track: Option<PlaybackTrack>,
+    pub prompt_input: TextEdit,
+    pub prompt_chips: Vec<PromptSuggestion>,
+    pub prompt_generating: bool,
 
     // Interview (Flow B)
     pub interview_style: InterviewStyle,
@@ -370,6 +375,9 @@ impl AppState {
             speaking_clipped: false,
             loop_active: false,
             loop_track: None,
+            prompt_input: TextEdit::default(),
+            prompt_chips: pick_random_chips(4, &[], None),
+            prompt_generating: false,
             interview_style: InterviewStyle::Call,
             interview: InterviewSessionView::default(),
             palette: PaletteState::default(),
@@ -413,6 +421,10 @@ impl AppState {
                 InterviewPhase::Debrief => OrbPhase::Result,
             }
         } else {
+            if self.prompt_generating {
+                self.orb.phase = OrbPhase::Thinking;
+                return;
+            }
             match self.practice_phase {
                 PracticePhase::Ready | PracticePhase::YourTurn => OrbPhase::Idle,
                 PracticePhase::Listening => OrbPhase::Listening,
@@ -502,6 +514,52 @@ impl AppState {
     pub fn mark_activity(&mut self) {
         self.last_activity_secs = self.now_secs;
         self.show_hints = true;
+    }
+
+    pub fn shuffle_prompt_chips(&mut self) {
+        let exclude: Vec<String> = self
+            .prompt_chips
+            .iter()
+            .map(|c| c.label.clone())
+            .collect();
+        let weakest_ipa = match &self.dashboard {
+            AsyncStatus::Ready(dash) => dash
+                .weakest_three
+                .first()
+                .map(|w| w.phoneme_ipa.as_str()),
+            _ => None,
+        };
+        self.prompt_chips = pick_random_chips(4, &exclude, weakest_ipa);
+    }
+
+    pub fn submit_practice_prompt(&mut self, raw_prompt: String, refresh_chips: bool) {
+        if self.prompt_generating {
+            return;
+        }
+        self.prompt_input.focused = false;
+        self.text_input_focused = false;
+
+        let clean = match domain::validate_practice_prompt(&raw_prompt) {
+            Ok(p) => p,
+            Err(msg) => {
+                self.status = Some(StatusLine {
+                    level: StatusLevel::Warn,
+                    message: msg.to_string(),
+                    action: None,
+                });
+                return;
+            }
+        };
+
+        self.prompt_generating = true;
+        self.status = None;
+        self.loop_active = false;
+        self.selected_word_idx = None;
+        if refresh_chips {
+            self.shuffle_prompt_chips();
+        }
+        self.sync_orb_phase();
+        self.send_cmd(UiCommand::GenerateSentenceFromPrompt { prompt: clean });
     }
 
     /// Apply a `WorkerEvent`. Returns `true` if a view rebuild is needed, `false` when the update
@@ -739,6 +797,36 @@ impl AppState {
                 });
                 true
             }
+            WorkerEvent::PromptDrillReady { .. } => {
+                self.prompt_generating = false;
+                self.prompt_input.clear();
+                self.prompt_input.focused = false;
+                self.text_input_focused = false;
+                self.status = None;
+                self.practice_phase = PracticePhase::Ready;
+                self.sync_orb_phase();
+                true
+            }
+            WorkerEvent::PromptGenerationRejected { reason } => {
+                self.prompt_generating = false;
+                self.status = Some(StatusLine {
+                    level: StatusLevel::Warn,
+                    message: reason,
+                    action: None,
+                });
+                self.sync_orb_phase();
+                true
+            }
+            WorkerEvent::PromptGenerationFailed { message, action } => {
+                self.prompt_generating = false;
+                self.status = Some(StatusLine {
+                    level: StatusLevel::Warn,
+                    message,
+                    action,
+                });
+                self.sync_orb_phase();
+                true
+            }
             WorkerEvent::DashboardLoaded(snap) => {
                 self.dashboard = AsyncStatus::Ready(snap);
                 true
@@ -812,6 +900,14 @@ impl AppState {
 
     pub fn palette_rows(&self) -> Vec<PaletteRow> {
         let mut rows = Vec::new();
+        rows.push(PaletteRow {
+            id: "prompt-sentence".into(),
+            group: "PRACTICE",
+            label: "Generate sentence from prompt".into(),
+            meta: "type anything or pick a chip".into(),
+            shortcut: "/",
+            action: PaletteAction::FocusPromptInput,
+        });
         if let AsyncStatus::Ready(dash) = &self.dashboard {
             if let Some(w) = dash.weakest_three.first() {
                 rows.push(PaletteRow {
