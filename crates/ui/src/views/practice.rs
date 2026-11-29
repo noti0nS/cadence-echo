@@ -3,7 +3,7 @@ use rune::{Beat, Color, El, Sequence, TextStyle, Transition, col, el, row, text}
 use rune_kit::{Kit, RollingText, TextInput};
 
 use crate::state::{AppState, PracticePhase};
-use crate::views::pill_button;
+use crate::views::{PILL_PAIR_MIN_W, pill_button};
 
 pub fn view(s: &AppState, k: &Kit) -> El {
     let weak_coral = Color::p3(0.97, 0.44, 0.44);
@@ -657,7 +657,9 @@ fn ready_buttons(k: &Kit, t: &crate::theme::CadenceTokens) -> El {
         .gap(10.0)
         .center()
         .child(
-            pill_button(k, t, "btn-listen", "Listen", "Space", true, false).on_press(
+            pill_button(k, t, "btn-listen", "Listen", "Space", true, false)
+                .min_w(PILL_PAIR_MIN_W)
+                .on_press(
                 |st: &mut AppState| {
                     st.mark_activity();
                     st.practice_phase = PracticePhase::Listening;
@@ -671,7 +673,9 @@ fn ready_buttons(k: &Kit, t: &crate::theme::CadenceTokens) -> El {
             ),
         )
         .child(
-            pill_button(k, t, "btn-speak", "Speak", "R", false, true).on_press(
+            pill_button(k, t, "btn-speak", "Speak", "R", false, true)
+                .min_w(PILL_PAIR_MIN_W)
+                .on_press(
                 |st: &mut AppState| {
                     st.mark_activity();
                     st.practice_phase = PracticePhase::Speaking;

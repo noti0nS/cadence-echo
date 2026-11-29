@@ -7,11 +7,14 @@ pub mod provisioning;
 pub mod settings;
 pub mod top_band;
 
-use rune::{Color, Cx, El, TextStyle, col, el, row, text};
+use rune::{Color, Cx, El, Shadow, TextStyle, col, el, row, text};
 use rune_kit::Kit;
 
 use crate::orb::ORB_MARK;
 use crate::state::{AppState, Mode, Overlay, PracticePhase, InterviewPhase};
+
+/// Shared width for buttons shown side by side as a pair (e.g. Listen / Speak).
+pub const PILL_PAIR_MIN_W: f32 = 136.0;
 
 pub fn pill_button(
     k: &Kit,
@@ -41,16 +44,31 @@ pub fn pill_button(
         .center()
         .gap(8.0);
 
+    // Monotone "top-lit" treatment: a light source above the button gives each style a lit top
+    // rim, a soft falloff down the face and a grounding shadow. No hue, only white/black alpha.
     if primary {
         btn = btn
             .fill(state_tokens.ink_primary)
+            .gradient(Color::WHITE.alpha(0.18), Color::BLACK.alpha(0.12))
+            .border_gradient(1.0, Color::WHITE.alpha(0.95), Color::BLACK.alpha(0.14))
+            .shadow(1.0, 2.0, Color::BLACK.alpha(0.50))
+            .shadow(8.0, 22.0, Color::BLACK.alpha(0.45))
+            .box_shadow(Shadow {
+                blur: 26.0,
+                color: Color::WHITE.alpha(0.07),
+                ..Shadow::default()
+            })
             .hover(Color::WHITE.alpha(0.10))
             .press(Color::BLACK.alpha(0.14));
     } else if outline {
         btn = btn
-            .fill(Color::TRANSPARENT)
-            .border(1.0, state_tokens.hairline_strong)
+            .fill(Color::WHITE.alpha(0.035))
+            .gradient(Color::WHITE.alpha(0.06), Color::TRANSPARENT)
+            .border_gradient(1.0, Color::WHITE.alpha(0.22), Color::WHITE.alpha(0.05))
+            .shadow(1.0, 2.0, Color::BLACK.alpha(0.40))
+            .shadow(6.0, 16.0, Color::BLACK.alpha(0.35))
             .hover(k.c.hover)
+            .hover_border(Color::WHITE.alpha(0.32))
             .press(k.c.pressed);
     } else {
         btn = btn
@@ -58,6 +76,7 @@ pub fn pill_button(
             .hover(k.c.hover)
             .press(k.c.pressed);
     }
+    btn = btn.press_scale(0.97);
 
     let mut content = btn.child(
         text(label.to_string())
