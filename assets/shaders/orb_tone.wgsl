@@ -73,8 +73,8 @@ fn tone_at(n2: vec2<f32>) -> f32 {
     let n = vec3<f32>(n2, sqrt(1.0 - rr));
     let hv = u.hover;
     let pn = pointer_on_sphere();
-    // Hover: the key light swings toward the cursor so the highlight follows it.
-    let light = normalize(mix(LIGHT, vec3<f32>(pn.x, pn.y, 0.70), hv * 0.85));
+    // Hover: the key light leans a little toward the cursor (no extra brightness).
+    let light = normalize(mix(LIGHT, vec3<f32>(pn.x, pn.y, 0.70), hv * 0.25));
     let half_v = normalize(light + vec3<f32>(0.0, 0.0, 1.0));
     let lam = max(0.0, dot(n, light));
     let spec = pow(max(0.0, dot(n, half_v)), 28.0);
@@ -98,11 +98,13 @@ fn tone_at(n2: vec2<f32>) -> f32 {
         t *= 0.85 + 0.55 * u.energy;
     }
     if (hv > 0.001) {
-        // Dots swell under the cursor, and soft rings ripple outward from it.
+        // A soft dent under the cursor: dots there shrink, like a fingertip pressing the surface.
         let dd = length(n2 - pn);
-        let bump = exp(-dd * dd * 9.0);
-        let ring = max(0.0, sin(dd * 16.0 - u.time * 6.0)) * max(0.0, 1.0 - dd * 0.7);
-        t += hv * (0.30 * bump + ring * (0.10 + 0.35 * u.agitation));
+        let dent = exp(-dd * dd * 14.0);
+        t *= 1.0 - 0.28 * hv * dent;
+        // Only quick pointer motion stirs a faint ripple out of the dent.
+        let ring = max(0.0, sin(dd * 18.0 - u.time * 7.0)) * max(0.0, 1.0 - dd * 0.9);
+        t += 0.07 * hv * u.agitation * ring;
     }
     if (u.state == 2u) {
         t += 0.35 * u.rms * max(0.0, n.y) * u.energy;
@@ -141,20 +143,22 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         1.0,
         u.reduced > 0.5
     );
-    // Hover: gentle swell, plus a quick wobble when the pointer moves fast.
-    let swell = 1.0 + 0.035 * u.hover + 0.015 * u.agitation * sin(u.time * 18.0);
+    // Hover: barely-there swell, plus a small jiggle when the pointer moves fast.
+    let swell = 1.0 + 0.010 * u.hover + 0.010 * u.agitation * sin(u.time * 14.0);
     let radius_px = size_px * 0.40 * breathe * swell;
-    let px = in.local_px;
+    // The sphere leans a few px toward the cursor; the shadow stays put, so it reads as a tilt.
+    let lean = u.pointer * size_px * 0.018 * u.hover;
+    let px = in.local_px - lean;
 
     // 1. Subtle radial halo behind the sphere (upper-left bias).
     let halo_center = vec2<f32>(-0.12, -0.16) * size_px;
     let halo_d = length(px - halo_center) / (size_px * 0.45);
     let halo_a = clamp(1.0 - halo_d, 0.0, 1.0);
-    let halo_col = vec4<f32>(1.0, 1.0, 1.0, 1.0) * (halo_a * halo_a * 0.055 * (1.0 + 0.9 * u.hover));
+    let halo_col = vec4<f32>(1.0, 1.0, 1.0, 1.0) * (halo_a * halo_a * 0.055);
     var acc = halo_col;
 
     // 2. Elliptical contact shadow beneath the sphere.
-    let shadow_delta = (px - vec2<f32>(0.0, size_px * 0.43)) / vec2<f32>(size_px * 0.31, size_px * 0.036);
+    let shadow_delta = (in.local_px - vec2<f32>(0.0, size_px * 0.43)) / vec2<f32>(size_px * 0.31, size_px * 0.036);
     let shadow_d = length(shadow_delta);
     let shadow_a = clamp(1.0 - shadow_d, 0.0, 1.0);
     let shadow_col = vec4<f32>(0.0, 0.0, 0.0, shadow_a * shadow_a * 0.70);

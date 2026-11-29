@@ -230,8 +230,8 @@ impl Compositor<AppState> for OrbCompositor {
             self.smoothed_rms += (eff_rms - self.smoothed_rms) * 0.22;
         }
 
-        // Idle-only hover interaction: the sphere tracks the pointer, swells, spins up, and
-        // ripples from the cursor; fast pointer motion "agitates" it further.
+        // Idle-only hover interaction: the sphere leans toward the pointer, dents under it and
+        // turns a little faster; fast pointer motion "agitates" it into a small jiggle.
         let interactive = phase == OrbPhase::Idle && !reduced && !f.rt.state.is_headless_scene;
         let raw_hover = if interactive {
             f.rt.state.orb.hover.get().clamp(0.0, 1.0)
@@ -259,7 +259,7 @@ impl Compositor<AppState> for OrbCompositor {
         let agitation_target = (speed * 0.18).clamp(0.0, 1.0) * self.smoothed_hover;
         let agit_tau = if agitation_target > self.agitation { 0.06 } else { 0.7 };
         self.agitation += (agitation_target - self.agitation) * (dt / agit_tau).clamp(0.0, 1.0);
-        self.spin += dt * (0.55 * self.smoothed_hover + 1.6 * self.agitation);
+        self.spin += dt * (0.30 * self.smoothed_hover + 0.9 * self.agitation);
         if self.spin > 10_000.0 {
             self.spin -= 10_000.0;
         }
