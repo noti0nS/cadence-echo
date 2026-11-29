@@ -29,14 +29,10 @@ pub fn view(s: &AppState, k: &Kit) -> El {
             st.prompt_input.focused = false;
             st.text_input_focused = false;
             st.mode = target_mode;
-            if target_mode == Mode::Interview && st.interview.question_text.is_empty() {
-                st.send_cmd(UiCommand::StartInterview {
-                    category: st.interview.category,
-                    persona: st.config.interview.persona.clone(),
-                    style: st.interview_style,
-                });
-            }
             st.sync_orb_phase();
+            if target_mode == Mode::Interview {
+                st.ensure_interview_started();
+            }
         })
         .child(
             text(label.to_string())
@@ -69,7 +65,7 @@ pub fn view(s: &AppState, k: &Kit) -> El {
         };
         let quota_label = format!(
             "{} / {} min",
-            s.quota.used_minutes(),
+            s.quota.used_label(),
             s.quota.limit_minutes()
         );
         row()

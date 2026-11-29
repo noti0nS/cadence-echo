@@ -1,3 +1,4 @@
+pub mod mic_wave;
 pub mod orb;
 pub mod prompt_suggestions;
 pub mod scenes;

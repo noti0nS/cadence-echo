@@ -191,6 +191,10 @@ fn scene_practice_speaking(s: &mut AppState) {
     setup_base(s);
     s.practice_phase = PracticePhase::Speaking;
     s.speaking_clock.set("00:03.4");
+    for i in 0..crate::mic_wave::BARS as u32 {
+        let level = 0.45 + 0.4 * ((i as f32) * 0.7).sin() * ((i as f32) * 0.13).cos();
+        s.speaking_wave.push(level, 1_000 + i * 33);
+    }
     s.sync_orb_phase();
 }
 
@@ -241,6 +245,10 @@ fn scene_interview_call_answering(s: &mut AppState) {
     s.interview.phase = InterviewPhase::Answering;
     s.interview.clock_live.set("01:12");
     s.interview.live_wpm = Some(142);
+    for i in 0..crate::mic_wave::BARS as u32 {
+        let level = 0.45 + 0.4 * ((i as f32) * 0.7).sin() * ((i as f32) * 0.13).cos();
+        s.interview.wave.push(level, 1_000 + i * 33);
+    }
     s.sync_orb_phase();
 }
 

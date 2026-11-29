@@ -376,6 +376,15 @@ impl QuotaSummary {
         self.used_seconds / 60
     }
 
+    /// Used time for compact display: seconds below one minute ("45s"), whole minutes after ("112").
+    pub fn used_label(&self) -> String {
+        if self.used_seconds < 60 {
+            format!("{}s", self.used_seconds)
+        } else {
+            self.used_minutes().to_string()
+        }
+    }
+
     pub fn limit_minutes(&self) -> u32 {
         (self.monthly_limit_seconds / 60).max(1)
     }

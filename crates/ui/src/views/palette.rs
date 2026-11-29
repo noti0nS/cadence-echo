@@ -3,7 +3,7 @@ use rune::{Color, El, TextStyle, col, icon, row, spacer, text};
 use rune_kit::{Kit, TextInput};
 
 use crate::state::{
-    AppState, Mode, Overlay, PaletteAction, PaletteRow, PracticePhase, StatusLine,
+    AppState, InterviewPhase, Mode, Overlay, PaletteAction, PaletteRow, PracticePhase, StatusLine,
 };
 
 pub fn execute_palette_action(s: &mut AppState, action: PaletteAction) {
@@ -27,7 +27,11 @@ pub fn execute_palette_action(s: &mut AppState, action: PaletteAction) {
         PaletteAction::FocusInterviewPrompt => {
             s.mode = Mode::Interview;
             s.sync_orb_phase();
-            if s.can_describe_interview() {
+            if s.interview.question_text.is_empty() && s.interview.phase == InterviewPhase::Asking {
+                // Nothing planned yet: let the user's prompt plan the first interview.
+                s.interview_prompt_input.focused = true;
+                s.text_input_focused = true;
+            } else if s.can_describe_interview() {
                 s.interview_prompt_input.focused = true;
                 s.text_input_focused = true;
             } else {
@@ -86,22 +90,12 @@ pub fn execute_palette_action(s: &mut AppState, action: PaletteAction) {
         }
         PaletteAction::NewInterview => {
             s.mode = Mode::Interview;
-            s.sync_orb_phase();
-            s.send_cmd(UiCommand::StartInterview {
-                category: s.interview.category,
-                persona: s.config.interview.persona.clone(),
-                style: s.interview_style,
-            });
+            s.start_interview();
         }
         PaletteAction::CycleInterviewCategory => {
             s.interview.category = s.interview.category.next();
             s.mode = Mode::Interview;
-            s.sync_orb_phase();
-            s.send_cmd(UiCommand::StartInterview {
-                category: s.interview.category,
-                persona: s.config.interview.persona.clone(),
-                style: s.interview_style,
-            });
+            s.start_interview();
         }
         PaletteAction::ToggleInterviewStyle => {
             s.interview_style = match s.interview_style {
@@ -119,13 +113,7 @@ pub fn execute_palette_action(s: &mut AppState, action: PaletteAction) {
         PaletteAction::SwitchToInterview => {
             s.mode = Mode::Interview;
             s.sync_orb_phase();
-            if s.interview.question_text.is_empty() {
-                s.send_cmd(UiCommand::StartInterview {
-                    category: s.interview.category,
-                    persona: s.config.interview.persona.clone(),
-                    style: s.interview_style,
-                });
-            }
+            s.ensure_interview_started();
         }
         PaletteAction::SwitchToPractice => {
             s.mode = Mode::Practice;
@@ -227,7 +215,7 @@ pub fn view(s: &AppState, k: &Kit) -> El {
         .child(
             text(format!(
                 "Azure {} / {} min this month",
-                s.quota.used_minutes(),
+                s.quota.used_label(),
                 s.quota.limit_minutes()
             ))
             .font(TextStyle::new(11.0, 400.0).mono().features("'tnum' 1"))

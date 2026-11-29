@@ -252,9 +252,13 @@ pub struct InterviewSessionView {
     pub live_wpm: Option<u32>,
     pub hypothesis_words: usize,
     pub is_debrief_thinking: bool,
+    /// A new interview is being planned (no opening question yet).
+    pub is_planning: bool,
     pub debrief: Option<InterviewDebrief>,
     pub last_session_id: Option<InterviewSessionId>,
     pub clock_live: LiveText,
+    /// Live mic waveform shown while answering.
+    pub wave: crate::mic_wave::MicWave,
 }
 
 impl Default for InterviewSessionView {
@@ -264,18 +268,18 @@ impl Default for InterviewSessionView {
             category: InterviewCategory::SystemDesign,
             turn_index: 0,
             is_follow_up: false,
-            question_text:
-                "Walk me through how you would make a payment webhook consumer idempotent under duplicate deliveries."
-                    .to_string(),
+            question_text: String::new(),
             title: String::new(),
-            caption_chars: 99,
+            caption_chars: 0,
             speaking_elapsed_ms: 0,
             live_wpm: None,
             hypothesis_words: 0,
             is_debrief_thinking: false,
+            is_planning: false,
             debrief: None,
             last_session_id: None,
             clock_live: LiveText::new("00:00"),
+            wave: crate::mic_wave::MicWave::default(),
         }
     }
 }
@@ -309,6 +313,8 @@ pub struct AppState {
     pub user_visual: Option<VisualTrack>,
     pub coach_status: AsyncStatus<CoachFeedback>,
     pub speaking_clock: LiveText,
+    /// Live mic waveform shown while speaking in practice.
+    pub speaking_wave: crate::mic_wave::MicWave,
     pub speaking_clipped: bool,
     pub loop_active: bool,
     pub loop_track: Option<PlaybackTrack>,
@@ -387,6 +393,7 @@ impl AppState {
             user_visual: None,
             coach_status: AsyncStatus::Idle,
             speaking_clock: LiveText::new("00:00.0"),
+            speaking_wave: crate::mic_wave::MicWave::default(),
             speaking_clipped: false,
             loop_active: false,
             loop_track: None,
@@ -561,6 +568,29 @@ impl AppState {
 
     /// Interview prompts can be submitted only between questions: before the first answer or
     /// from the debrief, never mid-answer.
+    /// Plans a fresh automatic interview in the current category.
+    pub fn start_interview(&mut self) {
+        self.interview.phase = InterviewPhase::Thinking;
+        self.interview.is_debrief_thinking = false;
+        self.interview.is_planning = true;
+        self.sync_orb_phase();
+        self.send_cmd(UiCommand::StartInterview {
+            category: self.interview.category,
+            persona: self.config.interview.persona.clone(),
+            style: self.interview_style,
+        });
+    }
+
+    /// Starts the first interview when Interview mode has nothing to show yet.
+    pub fn ensure_interview_started(&mut self) {
+        if self.interview.question_text.is_empty()
+            && self.interview.phase == InterviewPhase::Asking
+            && !self.interview_prompt_generating
+        {
+            self.start_interview();
+        }
+    }
+
     pub fn can_describe_interview(&self) -> bool {
         match self.interview.phase {
             InterviewPhase::Asking => self.interview.turn_index == 0,
@@ -733,6 +763,7 @@ impl AppState {
                 self.orb.clipped.set(if clipped { 1.0 } else { 0.0 });
 
                 if self.mode == Mode::Interview {
+                    self.interview.wave.push(norm_rms, elapsed_ms);
                     self.interview.speaking_elapsed_ms = elapsed_ms;
                     let total_secs = elapsed_ms / 1000;
                     let mm = total_secs / 60;
@@ -740,6 +771,7 @@ impl AppState {
                     self.interview.clock_live.set(format!("{mm:02}:{ss:02}"));
                     false
                 } else {
+                    self.speaking_wave.push(norm_rms, elapsed_ms);
                     let tenths = elapsed_ms / 100;
                     let secs = tenths / 10;
                     let frac = tenths % 10;
@@ -909,6 +941,7 @@ impl AppState {
                 self.interview.phase = InterviewPhase::Asking;
                 self.interview.turn_index = turn_index;
                 self.interview.is_follow_up = is_follow_up;
+                self.interview.is_planning = false;
                 self.interview.caption_chars = if self.interview_style == InterviewStyle::Focus {
                     text.chars().count() as u32
                 } else {
@@ -1202,5 +1235,38 @@ impl AppState {
                     || r.meta.to_ascii_lowercase().contains(&q)
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod interview_start_tests {
+    use super::*;
+
+    #[test]
+    fn first_entry_plans_an_interview_once_instead_of_showing_a_placeholder() {
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let mut s = AppState::new();
+        s.cmd_tx = Some(tx);
+        assert!(s.interview.question_text.is_empty());
+
+        s.mode = Mode::Interview;
+        s.ensure_interview_started();
+        assert!(matches!(rx.try_recv(), Ok(UiCommand::StartInterview { .. })));
+        assert_eq!(s.interview.phase, InterviewPhase::Thinking);
+        assert!(s.interview.is_planning);
+
+        // Re-entering while planning does not send a second request.
+        s.ensure_interview_started();
+        assert!(rx.try_recv().is_err());
+
+        s.apply_worker_event(WorkerEvent::InterviewerSpeaking {
+            turn_index: 0,
+            text: "How would you design a rate limiter?".into(),
+            duration_ms: 0,
+            is_follow_up: false,
+        });
+        assert!(!s.interview.is_planning);
+        s.ensure_interview_started();
+        assert!(rx.try_recv().is_err());
     }
 }

@@ -118,13 +118,7 @@ pub fn handle_key(s: &mut AppState, e: &KeyEvent, _tx: &mut Tx) -> bool {
                 "i" => {
                     s.mode = Mode::Interview;
                     s.sync_orb_phase();
-                    if s.interview.question_text.is_empty() {
-                        s.send_cmd(UiCommand::StartInterview {
-                            category: s.interview.category,
-                            persona: s.config.interview.persona.clone(),
-                            style: s.interview_style,
-                        });
-                    }
+                    s.ensure_interview_started();
                     return true;
                 }
                 _ => {}
@@ -241,6 +235,7 @@ pub fn handle_key(s: &mut AppState, e: &KeyEvent, _tx: &mut Tx) -> bool {
                     s.interview.speaking_elapsed_ms = 0;
                     s.interview.live_wpm = None;
                     s.interview.clock_live.set("00:00");
+                    s.interview.wave.reset();
                     s.sync_orb_phase();
                     s.send_cmd(UiCommand::StartRecording {
                         mode: SessionMode::Interview,
@@ -294,6 +289,7 @@ pub fn handle_key(s: &mut AppState, e: &KeyEvent, _tx: &mut Tx) -> bool {
                                 s.interview.speaking_elapsed_ms = 0;
                                 s.interview.live_wpm = None;
                                 s.interview.clock_live.set("00:00");
+                                s.interview.wave.reset();
                                 s.sync_orb_phase();
                                 s.send_cmd(UiCommand::StartRecording {
                                     mode: SessionMode::Interview,
@@ -350,14 +346,7 @@ pub fn handle_key(s: &mut AppState, e: &KeyEvent, _tx: &mut Tx) -> bool {
                             s.send_cmd(UiCommand::NextDrill);
                         }
                         Mode::Interview => {
-                            s.interview.phase = InterviewPhase::Thinking;
-                            s.interview.is_debrief_thinking = false;
-                            s.sync_orb_phase();
-                            s.send_cmd(UiCommand::StartInterview {
-                                category: s.interview.category,
-                                persona: s.config.interview.persona.clone(),
-                                style: s.interview_style,
-                            });
+                            s.start_interview();
                         }
                     }
                     true
@@ -441,6 +430,7 @@ fn trigger_speak_toggle(s: &mut AppState) {
         s.practice_phase = PracticePhase::Speaking;
         s.speaking_clipped = false;
         s.speaking_clock.set("00:00.0");
+        s.speaking_wave.reset();
         s.sync_orb_phase();
         s.send_cmd(UiCommand::StartRecording {
             mode: SessionMode::Scripted,

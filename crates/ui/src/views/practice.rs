@@ -366,6 +366,7 @@ fn build_status_zone(s: &AppState, k: &Kit) -> El {
                         )
                         .child(clock),
                 )
+                .child(s.speaking_wave.view("practice-mic-wave", t.ink_primary))
                 .child(
                     pill_button(k, t, "btn-done-speaking", "Done", "R", false, true).on_press(
                         |st: &mut AppState| {

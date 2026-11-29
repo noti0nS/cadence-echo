@@ -25,6 +25,21 @@ pub fn view(s: &AppState, k: &Kit) -> El {
     let iv = &s.interview;
 
     let body = match iv.phase {
+        InterviewPhase::Asking if iv.question_text.trim().is_empty() => col()
+            .gap(14.0)
+            .items_center()
+            .child(
+                text("Describe the interview you want, or start one in this category.")
+                    .font(TextStyle::new(16.0, 400.0))
+                    .color(t.ink_tertiary),
+            )
+            .child(
+                pill_button(k, t, "btn-iv-start", "Start interview", "N", true, false)
+                    .on_press(|st: &mut AppState| {
+                        st.mark_activity();
+                        st.start_interview();
+                    }),
+            ),
         InterviewPhase::Asking => {
             let q_num = iv.turn_index + 1;
             let persona_upper = s.config.interview.persona.to_ascii_uppercase();
@@ -71,6 +86,7 @@ pub fn view(s: &AppState, k: &Kit) -> El {
                         st.interview.speaking_elapsed_ms = 0;
                         st.interview.live_wpm = None;
                         st.interview.clock_live.set("00:00");
+                        st.interview.wave.reset();
                         st.sync_orb_phase();
                         st.send_cmd(UiCommand::StartRecording {
                             mode: SessionMode::Interview,
@@ -117,6 +133,9 @@ pub fn view(s: &AppState, k: &Kit) -> El {
                     .child(clock),
             );
 
+            // Live mic level, so the speaker can see their voice is being picked up.
+            c = c.child(iv.wave.view("iv-mic-wave", t.ink_primary));
+
             if is_call {
                 let wpm_str = iv
                     .live_wpm
@@ -144,6 +163,8 @@ pub fn view(s: &AppState, k: &Kit) -> El {
         InterviewPhase::Thinking => {
             let msg = if iv.is_debrief_thinking {
                 "Preparing your debrief…"
+            } else if iv.is_planning {
+                "Planning your interview…"
             } else {
                 "The interviewer is thinking of a follow-up…"
             };
@@ -264,14 +285,7 @@ pub fn view(s: &AppState, k: &Kit) -> El {
                 pill_button(k, t, "btn-new-interview", "New interview", "N", false, true)
                     .on_press(|st: &mut AppState| {
                         st.mark_activity();
-                        st.interview.phase = InterviewPhase::Thinking;
-                        st.interview.is_debrief_thinking = false;
-                        st.sync_orb_phase();
-                        st.send_cmd(UiCommand::StartInterview {
-                            category: st.interview.category,
-                            persona: st.config.interview.persona.clone(),
-                            style: st.interview_style,
-                        });
+                        st.start_interview();
                     }),
             );
             c.child(btns)
